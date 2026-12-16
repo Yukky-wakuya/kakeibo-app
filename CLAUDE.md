@@ -20,6 +20,7 @@ pnpm --filter @oiko/desktop e2e   # 起動中のアプリに CDP 接続するス
 packages/core              ドメイン型・ポート・サービス（純粋 TS。I/O 禁止）
 packages/csv-kit           文字コード判別・CSV 読み書き（汎用）
 packages/adapter-zaim-csv  Zaim CSV ⇄ 正規化明細（Importer / Exporter）
+packages/adapter-mapped-csv 定義（JSON）で銀行・カードの CSV を読む Importer と同梱の定義
 packages/storage-sqlite    LedgerRepository の SQLite 実装（SqlDriver 経由）
 apps/desktop               Tauri 2 + React。アダプターの組み立ては src/services.ts のみ
 ```
@@ -33,6 +34,9 @@ apps/desktop               Tauri 2 + React。アダプターの組み立ては s
 - **照合（002）**: 探索は `packages/core/src/reconcile.ts`（純粋関数）。組は `links` / `link_members` に保存し、
   集計からの除外は SQL（`NOT_SUPPRESSED`）で判定する。取引の `include_in_totals` は書き換えない。
   「集計に入るか」は `isCounted(row)` で判定する。
+- **取込形式（003）**: CSV の形式追加はまず定義（`MappingDefinition`）で足りないか考える。同梱の定義は
+  `packages/adapter-mapped-csv/src/presets.ts`、利用者の定義は `import_definitions` に JSON で保存し、
+  `apps/desktop/src/importers.ts` で組み立てる（判別順: Zaim → 利用者 → 同梱）。
 
 ## 規約
 

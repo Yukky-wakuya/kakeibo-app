@@ -17,6 +17,7 @@ import {
   type PersonRule,
   type ReconcileRule,
   resolvePerson,
+  type StoredDefinition,
   type TransactionFilter,
   type TransactionPatch,
 } from "@oiko/core";
@@ -789,6 +790,48 @@ export class SqliteLedgerRepository implements LedgerRepository {
 
   async setLinkCountedRole(id: number, role: string): Promise<void> {
     await this.db.execute("UPDATE links SET counted_role = ? WHERE id = ?", [role, id]);
+  }
+
+  // ---------- 取込形式 ----------
+
+  async listImportDefinitions(): Promise<StoredDefinition[]> {
+    return this.db.select<StoredDefinition>(
+      "SELECT id, name, body FROM import_definitions ORDER BY name, id",
+    );
+  }
+
+  async saveImportDefinition(d: StoredDefinition): Promise<void> {
+    await this.db.execute(
+      `INSERT INTO import_definitions (id, name, body) VALUES (?, ?, ?)
+       ON CONFLICT (id) DO UPDATE SET name = excluded.name, body = excluded.body`,
+      [d.id, d.name, d.body],
+    );
+  }
+
+  async deleteImportDefinition(id: string): Promise<void> {
+    await this.db.execute("DELETE FROM import_definitions WHERE id = ?", [id]);
+  }
+
+  async fillCategoriesFromHistory(batchId: number): Promise<number> {
+    const target = `category_id IS NULL AND store <> '' AND kind IN ('payment', 'income')
+      AND raw_entry_id IN (SELECT id FROM raw_entries WHERE batch_id = ?)`;
+    const [before] = await this.db.select<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM transactions WHERE ${target}`,
+      [batchId],
+    );
+    await this.db.execute(
+      `UPDATE transactions SET category_id = (
+         SELECT h.category_id FROM transactions h
+         WHERE h.store = transactions.store AND h.kind = transactions.kind AND h.category_id IS NOT NULL
+         GROUP BY h.category_id ORDER BY COUNT(*) DESC, MAX(h.id) DESC LIMIT 1)
+       WHERE ${target}`,
+      [batchId],
+    );
+    const [after] = await this.db.select<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM transactions WHERE ${target}`,
+      [batchId],
+    );
+    return (before?.n ?? 0) - (after?.n ?? 0);
   }
 }
 

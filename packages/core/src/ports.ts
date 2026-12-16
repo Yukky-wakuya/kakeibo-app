@@ -14,6 +14,7 @@ import type {
   Person,
   PersonRule,
   ReconcileRule,
+  StoredDefinition,
   TransactionFilter,
   TransactionPatch,
 } from "./model";
@@ -99,4 +100,11 @@ export interface LedgerRepository {
   createLink(link: NewLink): Promise<number>;
   deleteLink(id: number): Promise<void>;
   setLinkCountedRole(id: number, role: string): Promise<void>;
+
+  listImportDefinitions(): Promise<StoredDefinition[]>;
+  /** 同じ id があれば置き換える */
+  saveImportDefinition(definition: StoredDefinition): Promise<void>;
+  deleteImportDefinition(id: string): Promise<void>;
+  /** 取り込んだ取引のうちカテゴリのないものに、同じお店の過去の取引で最も多いカテゴリを付け、件数を返す */
+  fillCategoriesFromHistory(batchId: number): Promise<number>;
 }
