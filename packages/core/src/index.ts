@@ -1,5 +1,14 @@
 export { assignOccurrences, computeContentKey } from "./identity";
 export { importFile, UnsupportedFormatError } from "./importService";
 export type * from "./model";
+export { isCounted } from "./model";
 export { extractTags, type RuleTarget, resolvePerson, ruleMatches } from "./personRules";
 export type * from "./ports";
+export { dayNumber, findOverlapCandidates, type MatchItem, type OverlapCandidate } from "./reconcile";
+export {
+  linkOverlap,
+  type OverlapPool,
+  type OverlapSuggestion,
+  overlapPool,
+  suggestOverlaps,
+} from "./reconcileService";

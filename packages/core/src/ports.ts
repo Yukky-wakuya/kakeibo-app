@@ -4,11 +4,16 @@ import type {
   CategoryKind,
   ImportSummary,
   LedgerRow,
+  Link,
+  LinkKind,
   MonthlySummary,
+  NewLink,
+  NewReconcileRule,
   NormalizedEntry,
   ParseResult,
   Person,
   PersonRule,
+  ReconcileRule,
   TransactionFilter,
   TransactionPatch,
 } from "./model";
@@ -82,4 +87,16 @@ export interface LedgerRepository {
   reorderPersonRules(ids: readonly number[]): Promise<void>;
   /** 手動設定以外の取引にルールを再適用し、変更件数を返す */
   applyPersonRules(): Promise<number>;
+
+  listReconcileRules(): Promise<ReconcileRule[]>;
+  createReconcileRule(rule: NewReconcileRule): Promise<number>;
+  updateReconcileRule(id: number, rule: NewReconcileRule): Promise<void>;
+  /** ルールで作った組は残る */
+  deleteReconcileRule(id: number): Promise<void>;
+
+  listLinks(kind?: LinkKind): Promise<Link[]>;
+  /** 既に別の組に属する取引を含む場合は失敗する */
+  createLink(link: NewLink): Promise<number>;
+  deleteLink(id: number): Promise<void>;
+  setLinkCountedRole(id: number, role: string): Promise<void>;
 }

@@ -8,6 +8,7 @@ import { chromium } from "playwright-core";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const fixture = join(root, "fixtures", "zaim", "sample-sjis.csv");
+const overlapFixture = join(root, "fixtures", "zaim", "overlap.csv");
 const shotDir = process.env.OIKO_SHOT_DIR;
 const appData = process.env.APPDATA;
 
@@ -137,6 +138,36 @@ expect(
   (await page.textContent('.card:has-text("カテゴリ別")'))?.includes("¥3,610"),
   "付け替えた取引が 11 月の「サブスク」に ¥3,610",
 );
+
+// 照合（002）: 通販の明細とカードの請求を結びつける
+await page.click('[data-page="import"]');
+await page.setInputFiles('[data-testid="import-input"]', overlapFixture);
+await page.waitForSelector('[data-testid="import-results"] li:has-text("overlap.csv")');
+await page.click('[data-page="reconcile"]');
+await page.click('[data-testid="rule-new"]');
+const pattern = await page.inputValue('[data-testid="rule-pattern"]');
+expect(pattern === "通販サイトA", `通販らしい口座からルールの入力が補われる（${pattern}）`);
+await page.click('[data-testid="rule-save"]');
+await page.click('[data-testid="search"]');
+await page.waitForSelector('[data-testid="suggestion"]');
+const suggestions = await page.locator('[data-testid="suggestion"]').count();
+expect(suggestions === 6, `候補が 6 組（${suggestions}）`);
+expect(
+  (await page.textContent('[data-testid="confirm"]'))?.includes("5 組"),
+  "要確認の 1 組を除いた 5 組が選ばれている",
+);
+await shot("6-reconcile");
+await page.click('[data-testid="confirm"]');
+await page.waitForSelector('.notice:has-text("5 組を結びつけました")');
+await page.click('[data-testid="tab-links"]');
+await page.waitForSelector('[data-testid="link-list"] .match');
+expect((await page.locator('[data-testid="link-list"] .match').count()) === 5, "結びつけた組が 5 組");
+await page.click('[data-page="transactions"]');
+await page.fill('input[type="search"]', "通販サイトA");
+await page.waitForSelector('[data-testid="link-badge"]');
+const off = await page.locator('[data-testid="link-badge"]:text-is("照合で集計外")').count();
+expect(off === 5, `請求 5 件が「照合で集計外」（${off}）`);
+await shot("7-linked");
 
 await page.goto(`${base.origin}/`);
 await browser.close();

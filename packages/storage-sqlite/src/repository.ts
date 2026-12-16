@@ -5,12 +5,17 @@ import {
   type CategoryUpdate,
   type LedgerRepository,
   type LedgerRow,
+  type Link,
+  type LinkKind,
   type MonthlySummary,
   type NewCategory,
+  type NewLink,
   type NewPersonRule,
+  type NewReconcileRule,
   type NormalizedEntry,
   type Person,
   type PersonRule,
+  type ReconcileRule,
   resolvePerson,
   type TransactionFilter,
   type TransactionPatch,
@@ -54,6 +59,10 @@ interface TxRow {
   person_manual: number;
   payload: string;
   source_kind: string;
+  link_id: number | null;
+  link_kind: LinkKind | null;
+  link_role: string | null;
+  link_counted_role: string | null;
 }
 
 const TX_SELECT = `
@@ -62,7 +71,8 @@ const TX_SELECT = `
          t.category_id, c.kind AS category_kind, c.name AS category_name, pc.name AS parent_name,
          t.item, t.memo, t.store, t.currency, t.original_amount, t.include_in_totals,
          t.person_id, p.name AS person_name, t.person_manual,
-         r.payload, s.kind AS source_kind
+         r.payload, s.kind AS source_kind,
+         l.id AS link_id, l.kind AS link_kind, lm.role AS link_role, l.counted_role AS link_counted_role
   FROM transactions t
   JOIN raw_entries r ON r.id = t.raw_entry_id
   JOIN sources s ON s.id = r.source_id
@@ -70,7 +80,14 @@ const TX_SELECT = `
   LEFT JOIN accounts ta ON ta.id = t.to_account_id
   LEFT JOIN categories c ON c.id = t.category_id
   LEFT JOIN categories pc ON pc.id = c.parent_id
-  LEFT JOIN persons p ON p.id = t.person_id`;
+  LEFT JOIN persons p ON p.id = t.person_id
+  LEFT JOIN link_members lm ON lm.transaction_id = t.id
+  LEFT JOIN links l ON l.id = lm.link_id`;
+
+/** 組の中で集計に使わない側の取引を除く条件 */
+const NOT_SUPPRESSED = `NOT EXISTS (
+  SELECT 1 FROM link_members sm JOIN links sl ON sl.id = sm.link_id
+  WHERE sm.transaction_id = t.id AND sm.role <> sl.counted_role)`;
 
 function toLedgerRow(r: TxRow): LedgerRow {
   const isSub = r.parent_name !== null;
@@ -96,6 +113,15 @@ function toLedgerRow(r: TxRow): LedgerRow {
     personManual: r.person_manual === 1,
     payload: JSON.parse(r.payload) as string[],
     sourceKind: r.source_kind,
+    link:
+      r.link_id === null
+        ? null
+        : {
+            id: r.link_id,
+            kind: r.link_kind as LinkKind,
+            role: r.link_role as string,
+            counted: r.link_role === r.link_counted_role,
+          },
   };
 }
 
@@ -368,7 +394,7 @@ export class SqliteLedgerRepository implements LedgerRepository {
       LEFT JOIN categories c ON c.id = t.category_id
       LEFT JOIN categories pc ON pc.id = c.parent_id
       LEFT JOIN persons p ON p.id = t.person_id
-      WHERE t.include_in_totals = 1 AND substr(t.date, 1, 7) = ?`;
+      WHERE t.include_in_totals = 1 AND ${NOT_SUPPRESSED} AND substr(t.date, 1, 7) = ?`;
     const [totals] = await this.db.select<{ income: number | null; expense: number | null }>(
       `SELECT SUM(CASE WHEN t.kind = 'income' THEN t.amount END) AS income,
               SUM(CASE WHEN t.kind = 'payment' THEN t.amount END) AS expense ${base}`,
@@ -633,6 +659,136 @@ export class SqliteLedgerRepository implements LedgerRepository {
       );
     }
     return changes.length;
+  }
+
+  // ---------- 照合ルール ----------
+
+  async listReconcileRules(): Promise<ReconcileRule[]> {
+    const rows = await this.db.select<{
+      id: number;
+      name: string;
+      detail_account_id: number;
+      charge_account_id: number;
+      charge_store_pattern: string;
+      window_days: number;
+      prefer: ReconcileRule["prefer"];
+    }>("SELECT * FROM reconcile_rules ORDER BY id");
+    return rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      detailAccountId: r.detail_account_id,
+      chargeAccountId: r.charge_account_id,
+      chargeStorePattern: r.charge_store_pattern,
+      windowDays: r.window_days,
+      prefer: r.prefer,
+    }));
+  }
+
+  private validateRule(rule: NewReconcileRule): NewReconcileRule {
+    const name = rule.name.trim();
+    if (!name) throw new Error("ルールの名前を入力してください");
+    if (rule.detailAccountId === rule.chargeAccountId)
+      throw new Error("明細側と請求側には別の口座を選んでください");
+    if (!Number.isInteger(rule.windowDays) || rule.windowDays < 0 || rule.windowDays > 60) {
+      throw new Error("許容日数は 0〜60 の整数で入力してください");
+    }
+    return { ...rule, name, chargeStorePattern: rule.chargeStorePattern.trim() };
+  }
+
+  async createReconcileRule(input: NewReconcileRule): Promise<number> {
+    const r = this.validateRule(input);
+    const res = await this.db.execute(
+      `INSERT INTO reconcile_rules (name, detail_account_id, charge_account_id, charge_store_pattern, window_days, prefer)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [r.name, r.detailAccountId, r.chargeAccountId, r.chargeStorePattern, r.windowDays, r.prefer],
+    );
+    return Number(res.lastInsertId);
+  }
+
+  async updateReconcileRule(id: number, input: NewReconcileRule): Promise<void> {
+    const r = this.validateRule(input);
+    await this.db.execute(
+      `UPDATE reconcile_rules SET name = ?, detail_account_id = ?, charge_account_id = ?, charge_store_pattern = ?,
+         window_days = ?, prefer = ? WHERE id = ?`,
+      [r.name, r.detailAccountId, r.chargeAccountId, r.chargeStorePattern, r.windowDays, r.prefer, id],
+    );
+  }
+
+  async deleteReconcileRule(id: number): Promise<void> {
+    await this.db.execute("UPDATE links SET rule_id = NULL WHERE rule_id = ?", [id]);
+    await this.db.execute("DELETE FROM reconcile_rules WHERE id = ?", [id]);
+  }
+
+  // ---------- 組 ----------
+
+  async listLinks(kind?: LinkKind): Promise<Link[]> {
+    const links = await this.db.select<{
+      id: number;
+      kind: LinkKind;
+      counted_role: string;
+      rule_id: number | null;
+      created_at: string;
+    }>(`SELECT * FROM links${kind ? " WHERE kind = ?" : ""} ORDER BY id`, kind ? [kind] : []);
+    const members = await this.db.select<{ link_id: number; transaction_id: number; role: string }>(
+      `SELECT m.link_id, m.transaction_id, m.role FROM link_members m JOIN links l ON l.id = m.link_id
+       ${kind ? "WHERE l.kind = ?" : ""} ORDER BY m.link_id, m.transaction_id`,
+      kind ? [kind] : [],
+    );
+    const byLink = new Map<number, Link["members"]>();
+    for (const m of members) {
+      const list = byLink.get(m.link_id) ?? [];
+      list.push({ transactionId: m.transaction_id, role: m.role });
+      byLink.set(m.link_id, list);
+    }
+    return links.map((l) => ({
+      id: l.id,
+      kind: l.kind,
+      countedRole: l.counted_role,
+      ruleId: l.rule_id,
+      createdAt: l.created_at,
+      members: byLink.get(l.id) ?? [],
+    }));
+  }
+
+  async createLink(link: NewLink): Promise<number> {
+    const ids = link.members.map((m) => m.transactionId);
+    if (ids.length < 2) throw new Error("組には 2 件以上の取引が必要です");
+    if (new Set(ids).size !== ids.length) throw new Error("同じ取引が 2 回選ばれています");
+    const marks = ids.map(() => "?").join(",");
+    const [taken] = await this.db.select<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM link_members WHERE transaction_id IN (${marks})`,
+      ids,
+    );
+    if ((taken?.n ?? 0) > 0) throw new Error("既に別の組に属している取引が含まれています");
+    const [exists] = await this.db.select<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM transactions WHERE id IN (${marks})`,
+      ids,
+    );
+    if ((exists?.n ?? 0) !== ids.length) throw new Error("存在しない取引が含まれています");
+    const res = await this.db.execute(
+      "INSERT INTO links (kind, counted_role, rule_id, created_at) VALUES (?, ?, ?, ?)",
+      [link.kind, link.countedRole, link.ruleId ?? null, new Date().toISOString()],
+    );
+    const linkId = Number(res.lastInsertId);
+    try {
+      await this.db.execute(
+        `INSERT INTO link_members (link_id, transaction_id, role) VALUES ${placeholders(link.members.length, 3)}`,
+        link.members.flatMap((m) => [linkId, m.transactionId, m.role]),
+      );
+    } catch (e) {
+      await this.db.execute("DELETE FROM links WHERE id = ?", [linkId]);
+      throw e;
+    }
+    return linkId;
+  }
+
+  async deleteLink(id: number): Promise<void> {
+    await this.db.execute("DELETE FROM link_members WHERE link_id = ?", [id]);
+    await this.db.execute("DELETE FROM links WHERE id = ?", [id]);
+  }
+
+  async setLinkCountedRole(id: number, role: string): Promise<void> {
+    await this.db.execute("UPDATE links SET counted_role = ? WHERE id = ?", [role, id]);
   }
 }
 

@@ -28,6 +28,12 @@ apps/desktop               Tauri 2 + React。アダプターの組み立ては s
 - 新しい取込元（銀行・カード CSV、API）は `Importer` を実装する新パッケージとして追加し、`services.ts` に登録する。
   core の変更が必要になったらポート設計を見直す。
 
+## 機能ごとの要点
+
+- **照合（002）**: 探索は `packages/core/src/reconcile.ts`（純粋関数）。組は `links` / `link_members` に保存し、
+  集計からの除外は SQL（`NOT_SUPPRESSED`）で判定する。取引の `include_in_totals` は書き換えない。
+  「集計に入るか」は `isCounted(row)` で判定する。
+
 ## 規約
 
 - 金額は整数円。浮動小数点で計算しない。マイナス・0 円の明細を捨てない。

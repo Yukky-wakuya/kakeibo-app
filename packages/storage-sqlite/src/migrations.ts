@@ -72,4 +72,29 @@ export const MIGRATIONS: readonly string[] = [
   CREATE INDEX transactions_category ON transactions (category_id);
   CREATE INDEX transactions_person ON transactions (person_id);
   `,
+  // 002: 照合ルールと組（重なり・重複・振替）
+  `
+  CREATE TABLE reconcile_rules (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    detail_account_id INTEGER NOT NULL REFERENCES accounts(id),
+    charge_account_id INTEGER NOT NULL REFERENCES accounts(id),
+    charge_store_pattern TEXT NOT NULL DEFAULT '',
+    window_days INTEGER NOT NULL DEFAULT 7,
+    prefer TEXT NOT NULL CHECK (prefer IN ('detail', 'charge'))
+  );
+  CREATE TABLE links (
+    id INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL,
+    counted_role TEXT NOT NULL,
+    rule_id INTEGER,
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE link_members (
+    link_id INTEGER NOT NULL REFERENCES links(id),
+    transaction_id INTEGER NOT NULL UNIQUE REFERENCES transactions(id),
+    role TEXT NOT NULL
+  );
+  CREATE INDEX link_members_link ON link_members (link_id);
+  `,
 ];

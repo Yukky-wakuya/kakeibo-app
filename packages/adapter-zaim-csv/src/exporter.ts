@@ -1,4 +1,4 @@
-import type { Exporter, LedgerRow } from "@oiko/core";
+import { type Exporter, isCounted, type LedgerRow } from "@oiko/core";
 import { writeCsv } from "@oiko/csv-kit";
 import { COL, EXCLUDE, INCLUDE, NONE, ZAIM_HEADER, ZAIM_SOURCE_KIND, zaimExtraQuote } from "./format";
 
@@ -24,7 +24,8 @@ function derive(row: LedgerRow): string[] {
     amountFor("transfer"),
     amountFor("balance"),
     String(row.originalAmount),
-    row.includeInTotals ? INCLUDE : EXCLUDE,
+    // 照合で集計から外れた側も「集計に含めない」として書き出す
+    isCounted(row) ? INCLUDE : EXCLUDE,
   ];
 }
 
