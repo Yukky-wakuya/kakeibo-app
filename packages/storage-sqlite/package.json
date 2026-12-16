@@ -11,6 +11,7 @@
     "@oiko/core": "workspace:*"
   },
   "devDependencies": {
-    "@oiko/adapter-zaim-csv": "workspace:*"
+    "@oiko/adapter-zaim-csv": "workspace:*",
+    "@oiko/adapter-mapped-csv": "workspace:*"
   }
 }

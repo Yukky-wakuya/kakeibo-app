@@ -657,3 +657,33 @@ form.inline input {
 .list li button.link.grow {
   text-align: left;
 }
+
+.preview-table {
+  overflow: auto;
+  max-height: 260px;
+  margin: 8px 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.preview-table td,
+.preview-table th {
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.preview-table tr.header-row td {
+  background: var(--accent-soft);
+  font-weight: bold;
+}
+
+.inline-choice {
+  flex-direction: row !important;
+  align-items: center;
+  color: var(--ink) !important;
+}
+
+.stack input,
+.stack select {
+  color: var(--ink);
+}

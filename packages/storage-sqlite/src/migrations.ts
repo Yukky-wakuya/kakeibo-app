@@ -97,4 +97,12 @@ export const MIGRATIONS: readonly string[] = [
   );
   CREATE INDEX link_members_link ON link_members (link_id);
   `,
+  // 003: 利用者が作った取込形式
+  `
+  CREATE TABLE import_definitions (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    body TEXT NOT NULL
+  );
+  `,
 ];

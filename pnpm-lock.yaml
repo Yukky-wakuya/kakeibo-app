@@ -206,6 +206,9 @@ importers:
 
   apps/desktop:
     dependencies:
+      '@oiko/adapter-mapped-csv':
+        specifier: workspace:*
+        version: link:../../packages/adapter-mapped-csv
       '@oiko/adapter-zaim-csv':
         specifier: workspace:*
         version: link:../../packages/adapter-zaim-csv
@@ -253,6 +256,15 @@ importers:
         specifier: ^8.0.16
         version: 8.4.4(@types/node@26.6.12)
 
+  packages/adapter-mapped-csv:
+    dependencies:
+      '@oiko/core':
+        specifier: workspace:*
+        version: link:../core
+      '@oiko/csv-kit':
+        specifier: workspace:*
+        version: link:../csv-kit
+
   packages/adapter-zaim-csv:
     dependencies:
       '@oiko/core':
@@ -272,6 +284,9 @@ importers:
         specifier: workspace:*
         version: link:../core
     devDependencies:
+      '@oiko/adapter-mapped-csv':
+        specifier: workspace:*
+        version: link:../adapter-mapped-csv
       '@oiko/adapter-zaim-csv':
         specifier: workspace:*
         version: link:../adapter-zaim-csv

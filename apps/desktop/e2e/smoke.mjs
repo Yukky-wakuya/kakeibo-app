@@ -9,6 +9,8 @@ import { chromium } from "playwright-core";
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const fixture = join(root, "fixtures", "zaim", "sample-sjis.csv");
 const overlapFixture = join(root, "fixtures", "zaim", "overlap.csv");
+const cardFixture = join(root, "fixtures", "mapped", "rakuten-card.csv");
+const customBankFixture = join(root, "fixtures", "mapped", "custom-bank.csv");
 const shotDir = process.env.OIKO_SHOT_DIR;
 const appData = process.env.APPDATA;
 
@@ -168,6 +170,39 @@ await page.waitForSelector('[data-testid="link-badge"]');
 const off = await page.locator('[data-testid="link-badge"]:text-is("照合で集計外")').count();
 expect(off === 5, `請求 5 件が「照合で集計外」（${off}）`);
 await shot("7-linked");
+
+// 取込形式（003）: 同梱の楽天カードで取り込み、カテゴリが補われる
+await page.click('[data-page="import"]');
+await page.setInputFiles('[data-testid="import-input"]', cardFixture);
+await page.waitForSelector('[data-testid="import-results"] li:has-text("rakuten-card.csv")');
+const card = await page.textContent('[data-testid="import-results"] li');
+expect(
+  card?.includes("楽天カード") && card.includes("新規 7 件") && card.includes("カテゴリを補った"),
+  `楽天カードの CSV を判別して取り込み、カテゴリを補う（${card?.trim()}）`,
+);
+
+// 画面だけで新しい取込形式を作る
+await page.click('[data-page="formats"]');
+await page.click('[data-testid="format-new"]');
+await page.setInputFiles('[data-testid="format-sample"]', customBankFixture);
+await page.fill('[data-testid="format-name"]', "サンプル銀行");
+await page.fill('[data-testid="format-account"]', "サンプル銀行 普通");
+await page.click('[data-testid="amount-pair"]');
+await page.fill('[data-testid="col-date"]', "日付");
+await page.fill('[data-testid="col-store"]', "摘要");
+await page.fill('[data-testid="col-outflow"]', "お支払金額");
+await page.fill('[data-testid="col-inflow"]', "お預り金額");
+await page.waitForSelector('[data-testid="format-preview"] .notice');
+const previewText = await page.textContent('[data-testid="format-preview"] .notice');
+expect(previewText?.includes("明細 3 件・エラー 0 件"), `プレビューで 3 件を解釈（${previewText}）`);
+await shot("8-format");
+await page.click('[data-testid="format-save"]');
+await page.waitForSelector('[data-testid="format-list"] li:has-text("サンプル銀行")');
+await page.click('[data-page="import"]');
+await page.setInputFiles('[data-testid="import-input"]', customBankFixture);
+await page.waitForSelector('[data-testid="import-results"] li:has-text("custom-bank.csv")');
+const bank = await page.textContent('[data-testid="import-results"] li');
+expect(bank?.includes("サンプル銀行: 新規 3 件"), `作った形式で取り込める（${bank?.trim()}）`);
 
 await page.goto(`${base.origin}/`);
 await browser.close();

@@ -8,13 +8,13 @@ export class UnsupportedFormatError extends Error {
   }
 }
 
-/** ファイルを適切な Importer で解析して帳簿に取り込み、負担者ルールを適用する。 */
+/** ファイルを適切な Importer で解析して帳簿に取り込み、カテゴリを補って負担者ルールを適用する。 */
 export async function importFile(
   importers: readonly Importer[],
   repo: LedgerRepository,
   fileName: string,
   bytes: Uint8Array,
-): Promise<ImportSummary & { sourceLabel: string }> {
+): Promise<ImportSummary & { sourceLabel: string; categorized: number }> {
   const importer = importers.find((i) => i.canParse(bytes));
   if (!importer) throw new UnsupportedFormatError(fileName);
   const { entries, errors } = await importer.parse(bytes);
@@ -25,6 +25,7 @@ export async function importFile(
     entries,
     errorCount: errors.length,
   });
+  const categorized = summary.newCount > 0 ? await repo.fillCategoriesFromHistory(summary.batchId) : 0;
   await repo.applyPersonRules();
-  return { ...summary, errors, sourceLabel: importer.sourceLabel };
+  return { ...summary, errors, sourceLabel: importer.sourceLabel, categorized };
 }

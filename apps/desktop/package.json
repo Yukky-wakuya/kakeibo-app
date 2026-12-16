@@ -19,7 +19,8 @@
     "@tauri-apps/plugin-fs": "^2",
     "@tauri-apps/plugin-sql": "^2",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "@oiko/adapter-mapped-csv": "workspace:*"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2",

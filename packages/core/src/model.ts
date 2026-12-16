@@ -198,3 +198,12 @@ export interface ReconcileRule {
 }
 
 export type NewReconcileRule = Omit<ReconcileRule, "id">;
+
+// ---------- 取込形式（003） ----------
+
+/** 取込形式の定義。中身（body）はアダプターだけが解釈する JSON 文字列 */
+export interface StoredDefinition {
+  id: string;
+  name: string;
+  body: string;
+}
