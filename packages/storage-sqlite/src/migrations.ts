@@ -1,0 +1,75 @@
+/** スキーマの変更履歴。追加のみ行い、既存の要素は書き換えない。 */
+export const MIGRATIONS: readonly string[] = [
+  `
+  CREATE TABLE sources (
+    id INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL UNIQUE,
+    label TEXT NOT NULL
+  );
+  CREATE TABLE import_batches (
+    id INTEGER PRIMARY KEY,
+    source_id INTEGER NOT NULL REFERENCES sources(id),
+    file_name TEXT NOT NULL,
+    imported_at TEXT NOT NULL,
+    new_count INTEGER NOT NULL DEFAULT 0,
+    existing_count INTEGER NOT NULL DEFAULT 0,
+    error_count INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE raw_entries (
+    id INTEGER PRIMARY KEY,
+    source_id INTEGER NOT NULL REFERENCES sources(id),
+    batch_id INTEGER NOT NULL REFERENCES import_batches(id),
+    content_key TEXT NOT NULL,
+    occurrence INTEGER NOT NULL,
+    payload TEXT NOT NULL,
+    UNIQUE (source_id, content_key, occurrence)
+  );
+  CREATE TABLE accounts (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE
+  );
+  CREATE TABLE categories (
+    id INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('expense', 'income')),
+    parent_id INTEGER REFERENCES categories(id),
+    name TEXT NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    hidden INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE UNIQUE INDEX categories_unique ON categories (kind, COALESCE(parent_id, 0), name);
+  CREATE TABLE persons (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    sort_order INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE person_rules (
+    id INTEGER PRIMARY KEY,
+    field TEXT NOT NULL,
+    match TEXT NOT NULL,
+    pattern TEXT NOT NULL,
+    person_id INTEGER NOT NULL REFERENCES persons(id),
+    priority INTEGER NOT NULL
+  );
+  CREATE TABLE transactions (
+    id INTEGER PRIMARY KEY,
+    raw_entry_id INTEGER NOT NULL UNIQUE REFERENCES raw_entries(id),
+    kind TEXT NOT NULL CHECK (kind IN ('payment', 'income', 'transfer', 'balance')),
+    date TEXT NOT NULL,
+    amount INTEGER NOT NULL,
+    from_account_id INTEGER REFERENCES accounts(id),
+    to_account_id INTEGER REFERENCES accounts(id),
+    category_id INTEGER REFERENCES categories(id),
+    item TEXT NOT NULL DEFAULT '',
+    memo TEXT NOT NULL DEFAULT '',
+    store TEXT NOT NULL DEFAULT '',
+    currency TEXT NOT NULL DEFAULT 'JPY',
+    original_amount INTEGER NOT NULL DEFAULT 0,
+    include_in_totals INTEGER NOT NULL DEFAULT 1,
+    person_id INTEGER REFERENCES persons(id),
+    person_manual INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX transactions_date ON transactions (date);
+  CREATE INDEX transactions_category ON transactions (category_id);
+  CREATE INDEX transactions_person ON transactions (person_id);
+  `,
+];

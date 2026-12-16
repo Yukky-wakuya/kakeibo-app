@@ -1,0 +1,143 @@
+// 起動中の Oiko（tauri dev, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222）に
+// CDP で接続し、取り込み〜集計〜負担者ルールまでを確認するスモークテスト。
+// 本番の oiko.db は使わず、?db=e2e-<時刻> で実行ごとに新しい DB ファイルを使う。
+import { readdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright-core";
+
+const root = fileURLToPath(new URL("../../../", import.meta.url));
+const fixture = join(root, "fixtures", "zaim", "sample-sjis.csv");
+const shotDir = process.env.OIKO_SHOT_DIR;
+const appData = process.env.APPDATA;
+
+async function connect() {
+  for (let i = 0; i < 180; i++) {
+    try {
+      return await chromium.connectOverCDP("http://127.0.0.1:9222");
+    } catch {
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+  }
+  throw new Error("WebView2 のデバッグポートに接続できませんでした");
+}
+
+function expect(cond, message) {
+  if (!cond) throw new Error(`失敗: ${message}`);
+  console.log(`✓ ${message}`);
+}
+
+const browser = await connect();
+const page = browser.contexts()[0]?.pages()[0];
+if (!page) throw new Error("ページが見つかりません");
+const base = new URL(page.url());
+
+// 実行ごとに新しい e2e 用 DB を使い、以前の e2e DB は消せるものだけ消す
+const dbName = `e2e-${Date.now()}`;
+if (appData) {
+  const dir = join(appData, "com.oiko.app");
+  for (const f of readdirSync(dir).filter((n) => n.startsWith("oiko-e2e-"))) {
+    try {
+      rmSync(join(dir, f), { force: true });
+    } catch {
+      // 使用中のファイルは次回に回す
+    }
+  }
+}
+await page.goto(`${base.origin}/?db=${dbName}`);
+await page.waitForSelector(".sidebar", { timeout: 120000 });
+const shot = async (name) =>
+  shotDir && (await page.screenshot({ path: join(shotDir, `${name}.png`), fullPage: false }));
+
+// 取り込み（Shift_JIS）
+await page.click('[data-page="import"]');
+await page.setInputFiles('[data-testid="import-input"]', fixture);
+await page.waitForSelector('[data-testid="import-results"] li');
+const result = await page.textContent('[data-testid="import-results"] li');
+expect(result?.includes("新規 25 件"), `Shift_JIS の取り込みで 25 件が新規（${result?.trim()}）`);
+
+// 再取り込みで増えない
+await page.setInputFiles('[data-testid="import-input"]', fixture);
+await page.waitForFunction(
+  () => document.querySelectorAll('[data-testid="import-results"] > li').length === 2,
+);
+const again = await page.textContent('[data-testid="import-results"] li');
+expect(again?.includes("新規 0 件") && again.includes("既存 25 件"), "再取り込みで新規 0 件");
+await shot("1-import");
+
+// 一覧
+await page.click('[data-page="transactions"]');
+await page.waitForSelector("table.ledger tbody tr");
+const count = await page.textContent('[data-testid="tx-count"]');
+expect(count?.trim() === "25 件", `一覧に 25 件（${count?.trim()}）`);
+expect((await page.textContent("table.ledger")).includes("スーパーみどり"), "日本語が文字化けしていない");
+await shot("2-transactions");
+
+// 月次集計
+await page.click('[data-page="summary"]');
+await page.selectOption('[data-testid="summary-month"]', "2026-10");
+await page.waitForFunction(
+  () => document.querySelector('[data-testid="summary-expense"]')?.textContent === "¥110,071",
+);
+expect(true, "2026年10月の支出 ¥110,071");
+expect(
+  (await page.textContent('[data-testid="summary-income"]')) === "¥300,000",
+  "2026年10月の収入 ¥300,000",
+);
+
+// 負担者とルール
+await page.click('[data-page="persons"]');
+for (const name of ["たろう", "はなちゃん"]) {
+  await page.fill('input[placeholder="新しい負担者の名前"]', name);
+  await page.click('form.inline button[type="submit"]');
+  await page.waitForSelector(`.list li:has-text("${name}")`);
+}
+await page.selectOption(".rule-form select >> nth=0", "store");
+await page.fill(".rule-form input", "Suica（携帯決済）");
+await page.selectOption(".rule-form select >> nth=1", "contains");
+await page.selectOption(".rule-form select >> nth=2", { label: "はなちゃん" });
+await page.click('.rule-form button[type="submit"]');
+await page.waitForSelector("ol.rules li");
+await page.selectOption(".rule-form select >> nth=0", "account");
+await page.fill(".rule-form input", "モバイルSuica");
+await page.selectOption(".rule-form select >> nth=1", "exact");
+await page.selectOption(".rule-form select >> nth=2", { label: "たろう" });
+await page.click('.rule-form button[type="submit"]');
+await page.waitForFunction(() => document.querySelectorAll("ol.rules li").length === 2);
+await shot("3-persons");
+
+await page.click('[data-page="summary"]');
+await page.selectOption('[data-testid="summary-month"]', "2026-10");
+await page.waitForSelector('.card:has-text("負担者別") th:has-text("はなちゃん")');
+const personCard = await page.textContent('.card:has-text("負担者別")');
+expect(
+  personCard?.includes("はなちゃん") && personCard.includes("¥3,000"),
+  "名義の違う Suica がはなちゃんに ¥3,000",
+);
+expect(personCard?.includes("たろう") && personCard.includes("¥710"), "モバイルSuica がたろうに ¥710");
+await shot("4-summary");
+
+// カテゴリを作成し、取引に付け替えると集計に反映される
+await page.click('[data-page="categories"]');
+await page.fill('input[placeholder="大カテゴリを追加"] >> nth=0', "サブスク");
+await page.click('form.add:has(input[placeholder="大カテゴリを追加"]) button >> nth=0');
+await page.waitForSelector('.cat .grow:text-is("サブスク")');
+expect(true, "大カテゴリ「サブスク」を作成");
+await shot("5-categories");
+await page.click('[data-page="transactions"]');
+await page.fill('input[type="search"]', "AI SERVICE");
+await page.waitForFunction(
+  () => document.querySelector('[data-testid="tx-count"]')?.textContent?.trim() === "1 件",
+);
+await page.selectOption("table.ledger tbody tr >> nth=0 >> select >> nth=0", { label: "サブスク" });
+await page.click('[data-page="summary"]');
+await page.selectOption('[data-testid="summary-month"]', "2026-11");
+await page.waitForSelector('.card:has-text("カテゴリ別") th:has-text("サブスク")');
+expect(
+  (await page.textContent('.card:has-text("カテゴリ別")'))?.includes("¥3,610"),
+  "付け替えた取引が 11 月の「サブスク」に ¥3,610",
+);
+
+await page.goto(`${base.origin}/`);
+await browser.close();
+console.log("スモークテスト成功");

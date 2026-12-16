@@ -1,0 +1,85 @@
+import type {
+  Account,
+  Category,
+  CategoryKind,
+  ImportSummary,
+  LedgerRow,
+  MonthlySummary,
+  NormalizedEntry,
+  ParseResult,
+  Person,
+  PersonRule,
+  TransactionFilter,
+  TransactionPatch,
+} from "./model";
+
+/** 取込元アダプターが実装する。新しい取込元はこれを実装するだけで追加できる。 */
+export interface Importer {
+  readonly sourceKind: string;
+  readonly sourceLabel: string;
+  /** ファイルの内容がこの形式かどうかを判定する */
+  canParse(bytes: Uint8Array): boolean;
+  parse(bytes: Uint8Array): Promise<ParseResult>;
+}
+
+/** 書き出し形式のアダプターが実装する。 */
+export interface Exporter {
+  readonly formatId: string;
+  readonly fileExtension: string;
+  export(rows: readonly LedgerRow[]): Uint8Array;
+}
+
+export interface NewCategory {
+  kind: CategoryKind;
+  parentId: number | null;
+  name: string;
+}
+
+export interface CategoryUpdate {
+  name?: string;
+  sortOrder?: number;
+  hidden?: boolean;
+}
+
+export type NewPersonRule = Omit<PersonRule, "id" | "priority">;
+
+/** 帳簿の保存先アダプターが実装する。 */
+export interface LedgerRepository {
+  migrate(): Promise<void>;
+
+  importEntries(input: {
+    sourceKind: string;
+    sourceLabel: string;
+    fileName: string;
+    entries: readonly NormalizedEntry[];
+    errorCount: number;
+  }): Promise<Omit<ImportSummary, "errors">>;
+
+  listTransactions(filter: TransactionFilter): Promise<LedgerRow[]>;
+  countTransactions(filter: TransactionFilter): Promise<number>;
+  updateTransaction(id: number, patch: TransactionPatch): Promise<void>;
+  monthlySummary(month: string): Promise<MonthlySummary>;
+  listMonths(): Promise<string[]>;
+
+  listAccounts(): Promise<Account[]>;
+
+  listCategories(): Promise<Category[]>;
+  createCategory(input: NewCategory): Promise<number>;
+  updateCategory(id: number, update: CategoryUpdate): Promise<void>;
+  /** 取引が紐づく場合は moveToId が必須 */
+  deleteCategory(id: number, moveToId?: number): Promise<void>;
+
+  listPersons(): Promise<Person[]>;
+  createPerson(name: string): Promise<number>;
+  renamePerson(id: number, name: string): Promise<void>;
+  deletePerson(id: number): Promise<void>;
+
+  listPersonRules(): Promise<PersonRule[]>;
+  createPersonRule(rule: NewPersonRule): Promise<number>;
+  updatePersonRule(id: number, rule: NewPersonRule): Promise<void>;
+  deletePersonRule(id: number): Promise<void>;
+  /** ルールの並び（優先順位）を ids の順に置き換える */
+  reorderPersonRules(ids: readonly number[]): Promise<void>;
+  /** 手動設定以外の取引にルールを再適用し、変更件数を返す */
+  applyPersonRules(): Promise<number>;
+}

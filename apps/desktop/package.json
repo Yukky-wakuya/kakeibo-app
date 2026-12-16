@@ -1,0 +1,32 @@
+{
+  "name": "@oiko/desktop",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "tauri": "tauri",
+    "e2e": "node e2e/smoke.mjs"
+  },
+  "dependencies": {
+    "@oiko/adapter-zaim-csv": "workspace:*",
+    "@oiko/core": "workspace:*",
+    "@oiko/storage-sqlite": "workspace:*",
+    "@tauri-apps/api": "^2",
+    "@tauri-apps/plugin-dialog": "^2",
+    "@tauri-apps/plugin-fs": "^2",
+    "@tauri-apps/plugin-sql": "^2",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2",
+    "@types/react": "^19.1.8",
+    "@types/react-dom": "^19.1.6",
+    "@vitejs/plugin-react": "^6.0.2",
+    "playwright-core": "^1.66.0",
+    "vite": "^8.0.16"
+  }
+}
