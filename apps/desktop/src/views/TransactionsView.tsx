@@ -1,4 +1,4 @@
-import type { Category, LedgerRow, Person, TransactionFilter } from "@oiko/core";
+import { type Category, isCounted, type LedgerRow, type Person, type TransactionFilter } from "@oiko/core";
 import { useMemo, useState } from "react";
 import { errorMessage, KIND_LABEL, monthRange, yen } from "../format";
 import { useRevision } from "../revision";
@@ -65,7 +65,7 @@ function Row({
       : (row.fromAccount ?? row.toAccount ?? "");
   const sign = row.kind === "income" ? "plus" : row.kind === "payment" ? "minus" : "neutral";
   return (
-    <tr className={row.includeInTotals ? "" : "excluded"} title={err ?? undefined}>
+    <tr className={isCounted(row) ? "" : "excluded"} title={err ?? undefined}>
       <td className="date">{row.date}</td>
       <td>
         <span className={`kind ${row.kind}`}>{KIND_LABEL[row.kind]}</span>
@@ -126,6 +126,15 @@ function Row({
           title="集計に含める"
           onChange={(e) => void patch({ includeInTotals: e.target.checked })}
         />
+        {row.link && (
+          <span
+            className={row.link.counted ? "badge" : "badge off"}
+            title={row.link.counted ? "照合の組で集計に使う側" : "照合の組で集計に使わない側"}
+            data-testid="link-badge"
+          >
+            {row.link.counted ? "照合" : "照合で集計外"}
+          </span>
+        )}
       </td>
     </tr>
   );

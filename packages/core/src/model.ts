@@ -102,7 +102,13 @@ export interface LedgerRow {
   /** 取り込んだ元の列値 */
   payload: string[];
   sourceKind: string;
+  /** 属している組（重なり・重複・振替） */
+  link: LinkRef | null;
 }
+
+/** 取引が実際に集計に入るか（本人の設定と、組で外れていないこと） */
+export const isCounted = (row: Pick<LedgerRow, "includeInTotals" | "link">) =>
+  row.includeInTotals && (row.link === null || row.link.counted);
 
 export interface TransactionFilter {
   from?: string;
@@ -143,3 +149,52 @@ export interface TransactionPatch {
   includeInTotals?: boolean;
   memo?: string;
 }
+
+// ---------- 照合（002） ----------
+
+/** overlap: 通販の明細 ⇄ カードの請求（004 で duplicate / transfer を追加） */
+export type LinkKind = "overlap";
+export type OverlapRole = "detail" | "charge";
+
+export interface LinkRef {
+  id: number;
+  kind: LinkKind;
+  role: string;
+  /** この取引が組の中で集計に使われる側か */
+  counted: boolean;
+}
+
+export interface LinkMember {
+  transactionId: number;
+  role: string;
+}
+
+export interface Link {
+  id: number;
+  kind: LinkKind;
+  /** この役割の取引だけ集計に入る。"none" なら全員外れる */
+  countedRole: string;
+  ruleId: number | null;
+  createdAt: string;
+  members: LinkMember[];
+}
+
+export interface NewLink {
+  kind: LinkKind;
+  countedRole: string;
+  ruleId?: number | null;
+  members: LinkMember[];
+}
+
+export interface ReconcileRule {
+  id: number;
+  name: string;
+  detailAccountId: number;
+  chargeAccountId: number;
+  /** 請求のお店に含まれる文字（空なら請求側口座の支出すべて） */
+  chargeStorePattern: string;
+  windowDays: number;
+  prefer: OverlapRole;
+}
+
+export type NewReconcileRule = Omit<ReconcileRule, "id">;
