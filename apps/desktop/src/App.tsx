@@ -3,6 +3,7 @@ import { errorMessage } from "./format";
 import { RevisionContext } from "./revision";
 import { createServices, type Services, ServicesContext } from "./services";
 import { CategoriesView } from "./views/CategoriesView";
+import { ChartsView } from "./views/ChartsView";
 import { ExportView } from "./views/ExportView";
 import { FormatsView } from "./views/FormatsView";
 import { ImportView } from "./views/ImportView";
@@ -16,6 +17,7 @@ import { ZaimView } from "./views/ZaimView";
 const PAGES = [
   { id: "transactions", label: "取引一覧", view: TransactionsView },
   { id: "summary", label: "月次集計", view: SummaryView },
+  { id: "charts", label: "グラフ", view: ChartsView },
   { id: "import", label: "取り込み", view: ImportView },
   { id: "formats", label: "取込形式", view: FormatsView },
   { id: "reconcile", label: "照合", view: ReconcileView },

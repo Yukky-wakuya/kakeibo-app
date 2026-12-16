@@ -226,6 +226,21 @@ await page.fill('input[type="search"]', "カードサービス");
 await page.waitForSelector('[data-testid="link-badge"]:text-is("振替で集計外")');
 expect(true, "一覧で「振替で集計外」と表示される");
 
+// グラフ（006）
+await page.click('[data-page="charts"]');
+await page.waitForSelector('[data-testid="chart-trend"] svg path');
+await page.locator('[data-testid="chart-trend"] .hit').first().hover();
+await page.waitForSelector(".tooltip");
+const tip = await page.textContent(".tooltip");
+expect(
+  tip?.includes("2026年10月") && tip.includes("収入") && tip.includes("支出"),
+  `ツールチップに月の収入・支出（${tip}）`,
+);
+await page.click('[data-testid="chart-trend"] button:has-text("表で見る")');
+const tableText = await page.textContent('[data-testid="chart-trend"] table');
+expect(tableText?.includes("2026年11月"), "表で見ると月ごとの値が表示される");
+await shot("10-charts");
+
 await page.goto(`${base.origin}/`);
 await browser.close();
 console.log("スモークテスト成功");
