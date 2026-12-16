@@ -1,0 +1,16 @@
+{
+  "name": "@oiko/storage-sqlite",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./node-driver": "./src/nodeDriver.ts"
+  },
+  "dependencies": {
+    "@oiko/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@oiko/adapter-zaim-csv": "workspace:*"
+  }
+}
