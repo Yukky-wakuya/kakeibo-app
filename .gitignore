@@ -1,0 +1,18 @@
+# dependencies / build
+node_modules/
+dist/
+target/
+*.tsbuildinfo
+coverage/
+
+# local / private data (never commit real household data)
+private/
+*.sqlite
+*.sqlite3
+*.db
+/*.csv
+
+# agent / editor local settings
+.claude/settings.local.json
+.env
+.env.*
