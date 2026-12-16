@@ -216,7 +216,10 @@ await page.fill('[data-testid="transfer-pattern"]', "カードサービス");
 await page.click('[data-testid="transfer-rule-add"]');
 await page.waitForSelector('[data-testid="transfer-rules"] li:has-text("カードサービス")');
 const ruleText = await page.textContent('[data-testid="transfer-rules"] li');
-expect(/該当 [2-9]/.test(ruleText ?? ""), `振替ルールが Zaim と銀行 CSV の引き落としに適用される（${ruleText?.trim()}）`);
+expect(
+  /該当 [2-9]/.test(ruleText ?? ""),
+  `振替ルールが Zaim と銀行 CSV の引き落としに適用される（${ruleText?.trim()}）`,
+);
 await shot("9-pairs");
 await page.click('[data-page="transactions"]');
 await page.fill('input[type="search"]', "カードサービス");
