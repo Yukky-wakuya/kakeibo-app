@@ -34,6 +34,8 @@ apps/desktop               Tauri 2 + React。アダプターの組み立ては s
 - **照合（002）**: 探索は `packages/core/src/reconcile.ts`（純粋関数）。組は `links` / `link_members` に保存し、
   集計からの除外は SQL（`NOT_SUPPRESSED`）で判定する。取引の `include_in_totals` は書き換えない。
   「集計に入るか」は `isCounted(row)` で判定する。
+- **重複・振替（004）**: 同じ組の仕組みに `duplicate`（first / second）と `transfer`（out / in、集計に使う役割は
+  `none`）を追加。探索は `packages/core/src/pairing.ts`。片側だけの振替は振替ルールが作る 1 件の組（`link_sources`）。
 - **取込形式（003）**: CSV の形式追加はまず定義（`MappingDefinition`）で足りないか考える。同梱の定義は
   `packages/adapter-mapped-csv/src/presets.ts`、利用者の定義は `import_definitions` に JSON で保存し、
   `apps/desktop/src/importers.ts` で組み立てる（判別順: Zaim → 利用者 → 同梱）。

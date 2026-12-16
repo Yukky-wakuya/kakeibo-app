@@ -4,6 +4,8 @@ export const yen = (n: number) => `${n < 0 ? "-" : ""}¥${yenFormat.format(Math.
 
 export const KIND_LABEL = { payment: "支出", income: "収入", transfer: "振替", balance: "残高調整" } as const;
 
+export const LINK_LABEL = { overlap: "照合", duplicate: "重複", transfer: "振替" } as const;
+
 export const FIELD_LABEL = {
   account: "口座",
   store: "お店",

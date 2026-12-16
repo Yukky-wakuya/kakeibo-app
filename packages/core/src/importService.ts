@@ -27,5 +27,6 @@ export async function importFile(
   });
   const categorized = summary.newCount > 0 ? await repo.fillCategoriesFromHistory(summary.batchId) : 0;
   await repo.applyPersonRules();
+  if (summary.newCount > 0) await repo.applyTransferRules();
   return { ...summary, errors, sourceLabel: importer.sourceLabel, categorized };
 }

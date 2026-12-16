@@ -105,4 +105,16 @@ export const MIGRATIONS: readonly string[] = [
     body TEXT NOT NULL
   );
   `,
+  // 004: 振替ルールと、ルールが作った組の対応
+  `
+  CREATE TABLE transfer_rules (
+    id INTEGER PRIMARY KEY,
+    store_pattern TEXT NOT NULL,
+    account_id INTEGER REFERENCES accounts(id)
+  );
+  CREATE TABLE link_sources (
+    link_id INTEGER PRIMARY KEY REFERENCES links(id),
+    transfer_rule_id INTEGER NOT NULL
+  );
+  `,
 ];

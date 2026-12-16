@@ -32,6 +32,7 @@ export function asLedgerRow(e: NormalizedEntry, id: number): LedgerRow {
     personManual: false,
     payload: e.payload,
     sourceKind: "zaim-csv",
+    sourceLabel: "Zaim（CSV）",
     link: null,
   };
 }
