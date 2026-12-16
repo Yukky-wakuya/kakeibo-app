@@ -16,6 +16,7 @@ import type {
   PersonRule,
   ReconcileRule,
   StoredDefinition,
+  SyncLink,
   TransactionFilter,
   TransactionPatch,
   TransferRule,
@@ -117,4 +118,7 @@ export interface LedgerRepository {
   deleteTransferRule(id: number): Promise<void>;
   /** まだ組に属していない取引にルールを適用し、振替にした件数を返す */
   applyTransferRules(): Promise<number>;
+
+  listSyncLinks(provider: string): Promise<SyncLink[]>;
+  addSyncLink(provider: string, transactionId: number | null, remoteId: string): Promise<void>;
 }

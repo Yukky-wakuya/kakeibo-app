@@ -1,13 +1,33 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "メインウィンドウの権限（ローカル DB・ファイル選択・書き出し先への保存のみ）",
+  "description": "メインウィンドウの権限（ローカル DB・ファイル選択・書き出し先への保存・Zaim API への通信と許可画面を開くことのみ）",
   "windows": ["main"],
   "permissions": [
     "core:default",
     "sql:default",
     "sql:allow-execute",
     "dialog:allow-save",
-    "fs:allow-write-file"
+    "dialog:allow-ask",
+    "fs:allow-write-file",
+    {
+      "identifier": "http:default",
+      "allow": [
+        {
+          "url": "https://api.zaim.net/*"
+        }
+      ]
+    },
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        {
+          "url": "https://auth.zaim.net/*"
+        },
+        {
+          "url": "https://dev.zaim.net/*"
+        }
+      ]
+    }
   ]
 }

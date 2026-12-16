@@ -209,6 +209,9 @@ importers:
       '@oiko/adapter-mapped-csv':
         specifier: workspace:*
         version: link:../../packages/adapter-mapped-csv
+      '@oiko/adapter-zaim-api':
+        specifier: workspace:*
+        version: link:../../packages/adapter-zaim-api
       '@oiko/adapter-zaim-csv':
         specifier: workspace:*
         version: link:../../packages/adapter-zaim-csv
@@ -227,6 +230,12 @@ importers:
       '@tauri-apps/plugin-fs':
         specifier: ^2
         version: 2.8.0
+      '@tauri-apps/plugin-http':
+        specifier: ^2.10.0
+        version: 2.10.0
+      '@tauri-apps/plugin-opener':
+        specifier: ^2.7.3
+        version: 2.7.3
       '@tauri-apps/plugin-sql':
         specifier: ^2
         version: 2.7.0
@@ -264,6 +273,19 @@ importers:
       '@oiko/csv-kit':
         specifier: workspace:*
         version: link:../csv-kit
+
+  packages/adapter-zaim-api:
+    dependencies:
+      '@oiko/core':
+        specifier: workspace:*
+        version: link:../core
+    devDependencies:
+      '@oiko/adapter-mapped-csv':
+        specifier: workspace:*
+        version: link:../adapter-mapped-csv
+      '@oiko/storage-sqlite':
+        specifier: workspace:*
+        version: link:../storage-sqlite
 
   packages/adapter-zaim-csv:
     dependencies:
@@ -563,6 +585,12 @@ packages:
 
   '@tauri-apps/plugin-fs@2.8.0':
     resolution: {integrity: sha512-CapOJxFvXx9hguQ0dOERgoHlpy6RwmEqafXZHWULWCkxYWSLmJOjLt5WZtyirbpMQVDWhYdHQUH4jSUoJ3oOow==}
+
+  '@tauri-apps/plugin-http@2.10.0':
+    resolution: {integrity: sha512-lC6LnFUwwfbxKX6Hd+T0AlCozvHdchuleB9Nze/hhtH9ByUplAK/1rgOvxGtbc7yeCaOD8hq9YsdPKItTZJo9g==}
+
+  '@tauri-apps/plugin-opener@2.7.3':
+    resolution: {integrity: sha512-Nm+v7vLBCDzYZxrmCJhpMgtPsPsKt5myMs7SMU/aBjPOmAFI1RrHfhMz7t5KlxjMOzRcelyNq1/j0pmC9SmBVA==}
 
   '@tauri-apps/plugin-sql@2.7.0':
     resolution: {integrity: sha512-pq1kEWPhmC9Yxl55kUJDSNgbWa7uOl+RRjFWUNrqLIzcWfhIhQ69M9zVlIDTGSyl6Jxq5omckK7PhcHETez2Ug==}
@@ -1233,6 +1261,14 @@ snapshots:
       '@tauri-apps/api': 2.13.0
 
   '@tauri-apps/plugin-fs@2.8.0':
+    dependencies:
+      '@tauri-apps/api': 2.13.0
+
+  '@tauri-apps/plugin-http@2.10.0':
+    dependencies:
+      '@tauri-apps/api': 2.13.0
+
+  '@tauri-apps/plugin-opener@2.7.3':
     dependencies:
       '@tauri-apps/api': 2.13.0
 

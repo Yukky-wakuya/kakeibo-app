@@ -225,3 +225,13 @@ export interface TransferRule {
 }
 
 export type NewTransferRule = Omit<TransferRule, "id">;
+
+// ---------- 外部サービスとの同期（005） ----------
+
+/** Oiko の取引と外部サービスの記録の対応 */
+export interface SyncLink {
+  provider: string;
+  transactionId: number | null;
+  remoteId: string;
+  syncedAt: string;
+}
