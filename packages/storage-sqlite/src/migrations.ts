@@ -117,4 +117,14 @@ export const MIGRATIONS: readonly string[] = [
     transfer_rule_id INTEGER NOT NULL
   );
   `,
+  // 005: 外部サービス（Zaim API）との同期の対応表
+  `
+  CREATE TABLE sync_links (
+    provider TEXT NOT NULL,
+    transaction_id INTEGER REFERENCES transactions(id),
+    remote_id TEXT NOT NULL,
+    synced_at TEXT NOT NULL,
+    PRIMARY KEY (provider, remote_id)
+  );
+  `,
 ];

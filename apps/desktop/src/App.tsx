@@ -11,6 +11,7 @@ import { PersonsView } from "./views/PersonsView";
 import { ReconcileView } from "./views/ReconcileView";
 import { SummaryView } from "./views/SummaryView";
 import { TransactionsView } from "./views/TransactionsView";
+import { ZaimView } from "./views/ZaimView";
 
 const PAGES = [
   { id: "transactions", label: "取引一覧", view: TransactionsView },
@@ -22,6 +23,7 @@ const PAGES = [
   { id: "persons", label: "負担者・ルール", view: PersonsView },
   { id: "categories", label: "カテゴリ", view: CategoriesView },
   { id: "export", label: "書き出し", view: ExportView },
+  { id: "zaim", label: "Zaim 連携", view: ZaimView },
 ] as const;
 
 type PageId = (typeof PAGES)[number]["id"];

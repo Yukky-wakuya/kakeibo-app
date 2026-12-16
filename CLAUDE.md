@@ -21,6 +21,7 @@ packages/core              ドメイン型・ポート・サービス（純粋 T
 packages/csv-kit           文字コード判別・CSV 読み書き（汎用）
 packages/adapter-zaim-csv  Zaim CSV ⇄ 正規化明細（Importer / Exporter）
 packages/adapter-mapped-csv 定義（JSON）で銀行・カードの CSV を読む Importer と同梱の定義
+packages/adapter-zaim-api   Zaim API（OAuth 1.0a 署名・クライアント・取り込み・書き戻し）。HTTP は注入
 packages/storage-sqlite    LedgerRepository の SQLite 実装（SqlDriver 経由）
 apps/desktop               Tauri 2 + React。アダプターの組み立ては src/services.ts のみ
 ```
@@ -36,6 +37,9 @@ apps/desktop               Tauri 2 + React。アダプターの組み立ては s
   「集計に入るか」は `isCounted(row)` で判定する。
 - **重複・振替（004）**: 同じ組の仕組みに `duplicate`（first / second）と `transfer`（out / in、集計に使う役割は
   `none`）を追加。探索は `packages/core/src/pairing.ts`。片側だけの振替は振替ルールが作る 1 件の組（`link_sources`）。
+- **Zaim API（005）**: HTTP は `HttpPort` を注入する（アプリは tauri-plugin-http、テストは `test/fakeZaim.ts`）。
+  資格情報は Rust の `secret_get/set/delete`（Windows 資格情報マネージャー、名前は `zaim` のみ許可）にだけ保存する。
+  実アカウントへの書き戻しは自動テストで行わない。
 - **取込形式（003）**: CSV の形式追加はまず定義（`MappingDefinition`）で足りないか考える。同梱の定義は
   `packages/adapter-mapped-csv/src/presets.ts`、利用者の定義は `import_definitions` に JSON で保存し、
   `apps/desktop/src/importers.ts` で組み立てる（判別順: Zaim → 利用者 → 同梱）。

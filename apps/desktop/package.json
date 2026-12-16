@@ -11,16 +11,19 @@
     "e2e": "node e2e/smoke.mjs"
   },
   "dependencies": {
+    "@oiko/adapter-mapped-csv": "workspace:*",
+    "@oiko/adapter-zaim-api": "workspace:*",
     "@oiko/adapter-zaim-csv": "workspace:*",
     "@oiko/core": "workspace:*",
     "@oiko/storage-sqlite": "workspace:*",
     "@tauri-apps/api": "^2",
     "@tauri-apps/plugin-dialog": "^2",
     "@tauri-apps/plugin-fs": "^2",
+    "@tauri-apps/plugin-http": "^2.10.0",
+    "@tauri-apps/plugin-opener": "^2.7.3",
     "@tauri-apps/plugin-sql": "^2",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0",
-    "@oiko/adapter-mapped-csv": "workspace:*"
+    "react-dom": "^19.1.0"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2",
