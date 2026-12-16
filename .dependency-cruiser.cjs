@@ -22,6 +22,13 @@ module.exports = {
       to: { path: "^(packages/(adapter-|storage-)|apps/)", pathNot: "^packages/$1/" },
     },
     {
+      name: "no-unresolvable",
+      comment: "解決できない import（未宣言のパッケージへの依存など）は禁止",
+      severity: "error",
+      from: {},
+      to: { couldNotResolve: true },
+    },
+    {
       name: "no-circular",
       severity: "error",
       from: {},
@@ -30,7 +37,7 @@ module.exports = {
   ],
   options: {
     doNotFollow: { path: "node_modules" },
-    exclude: { path: "(^|/)(test|e2e|dist|src-tauri)/" },
+    exclude: { path: "(^|/)(test|e2e|dist|src-tauri)/|\\.d\\.ts$" },
     tsPreCompilationDeps: true,
     combinedDependencies: true,
     preserveSymlinks: false,

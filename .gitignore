@@ -16,3 +16,4 @@ private/
 .claude/settings.local.json
 .env
 .env.*
+target-release/
