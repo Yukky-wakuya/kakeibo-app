@@ -1,6 +1,6 @@
 import { type Category, isCounted, type LedgerRow, type Person, type TransactionFilter } from "@oiko/core";
 import { useMemo, useState } from "react";
-import { errorMessage, KIND_LABEL, monthRange, yen } from "../format";
+import { errorMessage, KIND_LABEL, LINK_LABEL, monthRange, yen } from "../format";
 import { useRevision } from "../revision";
 import { useServices } from "../services";
 import { useData } from "../useData";
@@ -129,10 +129,10 @@ function Row({
         {row.link && (
           <span
             className={row.link.counted ? "badge" : "badge off"}
-            title={row.link.counted ? "照合の組で集計に使う側" : "照合の組で集計に使わない側"}
+            title={`${LINK_LABEL[row.link.kind]}の組で集計に${row.link.counted ? "使う" : "使わない"}側（${row.sourceLabel}）`}
             data-testid="link-badge"
           >
-            {row.link.counted ? "照合" : "照合で集計外"}
+            {row.link.counted ? LINK_LABEL[row.link.kind] : `${LINK_LABEL[row.link.kind]}で集計外`}
           </span>
         )}
       </td>

@@ -204,6 +204,25 @@ await page.waitForSelector('[data-testid="import-results"] li:has-text("custom-b
 const bank = await page.textContent('[data-testid="import-results"] li');
 expect(bank?.includes("サンプル銀行: 新規 3 件"), `作った形式で取り込める（${bank?.trim()}）`);
 
+// 重複・振替（004）
+await page.click('[data-page="pairs"]');
+await page.click('[data-testid="transfer-search"]');
+await page.waitForSelector('[data-testid="transfer-suggestion"]');
+const transferText = await page.textContent('[data-testid="transfer-suggestion"] >> nth=0');
+expect(transferText?.includes("¥5,000"), "Suica へのチャージ 5,000 円が振替の候補になる");
+await page.click('[data-testid="transfer-confirm"]');
+await page.waitForSelector('.notice:has-text("組を結びつけました")');
+await page.fill('[data-testid="transfer-pattern"]', "カードサービス");
+await page.click('[data-testid="transfer-rule-add"]');
+await page.waitForSelector('[data-testid="transfer-rules"] li:has-text("カードサービス")');
+const ruleText = await page.textContent('[data-testid="transfer-rules"] li');
+expect(/該当 [2-9]/.test(ruleText ?? ""), `振替ルールが Zaim と銀行 CSV の引き落としに適用される（${ruleText?.trim()}）`);
+await shot("9-pairs");
+await page.click('[data-page="transactions"]');
+await page.fill('input[type="search"]', "カードサービス");
+await page.waitForSelector('[data-testid="link-badge"]:text-is("振替で集計外")');
+expect(true, "一覧で「振替で集計外」と表示される");
+
 await page.goto(`${base.origin}/`);
 await browser.close();
 console.log("スモークテスト成功");

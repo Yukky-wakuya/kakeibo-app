@@ -9,6 +9,7 @@ import type {
   MonthlySummary,
   NewLink,
   NewReconcileRule,
+  NewTransferRule,
   NormalizedEntry,
   ParseResult,
   Person,
@@ -17,6 +18,7 @@ import type {
   StoredDefinition,
   TransactionFilter,
   TransactionPatch,
+  TransferRule,
 } from "./model";
 
 /** 取込元アダプターが実装する。新しい取込元はこれを実装するだけで追加できる。 */
@@ -96,7 +98,7 @@ export interface LedgerRepository {
   deleteReconcileRule(id: number): Promise<void>;
 
   listLinks(kind?: LinkKind): Promise<Link[]>;
-  /** 既に別の組に属する取引を含む場合は失敗する */
+  /** 既に別の組に属する取引を含む場合は失敗する。transfer 以外は 2 件以上が必要 */
   createLink(link: NewLink): Promise<number>;
   deleteLink(id: number): Promise<void>;
   setLinkCountedRole(id: number, role: string): Promise<void>;
@@ -107,4 +109,12 @@ export interface LedgerRepository {
   deleteImportDefinition(id: string): Promise<void>;
   /** 取り込んだ取引のうちカテゴリのないものに、同じお店の過去の取引で最も多いカテゴリを付け、件数を返す */
   fillCategoriesFromHistory(batchId: number): Promise<number>;
+
+  listTransferRules(): Promise<TransferRule[]>;
+  /** 作成後すぐに適用する */
+  createTransferRule(rule: NewTransferRule): Promise<number>;
+  /** そのルールで振替にした組も消す */
+  deleteTransferRule(id: number): Promise<void>;
+  /** まだ組に属していない取引にルールを適用し、振替にした件数を返す */
+  applyTransferRules(): Promise<number>;
 }

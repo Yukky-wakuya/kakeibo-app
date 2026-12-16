@@ -102,6 +102,8 @@ export interface LedgerRow {
   /** 取り込んだ元の列値 */
   payload: string[];
   sourceKind: string;
+  /** 取込元の表示名 */
+  sourceLabel: string;
   /** 属している組（重なり・重複・振替） */
   link: LinkRef | null;
 }
@@ -152,8 +154,12 @@ export interface TransactionPatch {
 
 // ---------- 照合（002） ----------
 
-/** overlap: 通販の明細 ⇄ カードの請求（004 で duplicate / transfer を追加） */
-export type LinkKind = "overlap";
+/**
+ * overlap: 通販の明細（detail）⇄ カードの請求（charge）
+ * duplicate: 取込元の違う同じ明細（first / second）
+ * transfer: 口座間の振替（out / in、集計に使う役割は none）
+ */
+export type LinkKind = "overlap" | "duplicate" | "transfer";
 export type OverlapRole = "detail" | "charge";
 
 export interface LinkRef {
@@ -207,3 +213,15 @@ export interface StoredDefinition {
   name: string;
   body: string;
 }
+
+// ---------- 振替ルール（004） ----------
+
+/** 相手側の記録がない振替（カードの引き落としなど）を、お店の文字で見分ける */
+export interface TransferRule {
+  id: number;
+  storePattern: string;
+  /** null ならすべての口座 */
+  accountId: number | null;
+}
+
+export type NewTransferRule = Omit<TransferRule, "id">;

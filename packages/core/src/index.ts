@@ -2,6 +2,20 @@ export { assignOccurrences, computeContentKey } from "./identity";
 export { importFile, UnsupportedFormatError } from "./importService";
 export type * from "./model";
 export { isCounted } from "./model";
+export {
+  findDuplicatePairs,
+  findTransferPairs,
+  type PairCandidate,
+  type PairItem,
+  storeDistance,
+} from "./pairing";
+export {
+  linkDuplicate,
+  linkTransfer,
+  type PairSuggestion,
+  suggestDuplicates,
+  suggestTransfers,
+} from "./pairingService";
 export { extractTags, type RuleTarget, resolvePerson, ruleMatches } from "./personRules";
 export type * from "./ports";
 export { dayNumber, findOverlapCandidates, type MatchItem, type OverlapCandidate } from "./reconcile";

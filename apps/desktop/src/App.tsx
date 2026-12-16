@@ -6,6 +6,7 @@ import { CategoriesView } from "./views/CategoriesView";
 import { ExportView } from "./views/ExportView";
 import { FormatsView } from "./views/FormatsView";
 import { ImportView } from "./views/ImportView";
+import { PairsView } from "./views/PairsView";
 import { PersonsView } from "./views/PersonsView";
 import { ReconcileView } from "./views/ReconcileView";
 import { SummaryView } from "./views/SummaryView";
@@ -17,6 +18,7 @@ const PAGES = [
   { id: "import", label: "取り込み", view: ImportView },
   { id: "formats", label: "取込形式", view: FormatsView },
   { id: "reconcile", label: "照合", view: ReconcileView },
+  { id: "pairs", label: "重複・振替", view: PairsView },
   { id: "persons", label: "負担者・ルール", view: PersonsView },
   { id: "categories", label: "カテゴリ", view: CategoriesView },
   { id: "export", label: "書き出し", view: ExportView },

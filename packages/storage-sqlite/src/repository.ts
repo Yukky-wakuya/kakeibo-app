@@ -12,6 +12,7 @@ import {
   type NewLink,
   type NewPersonRule,
   type NewReconcileRule,
+  type NewTransferRule,
   type NormalizedEntry,
   type Person,
   type PersonRule,
@@ -20,6 +21,7 @@ import {
   type StoredDefinition,
   type TransactionFilter,
   type TransactionPatch,
+  type TransferRule,
 } from "@oiko/core";
 import type { SqlDriver, SqlValue } from "./driver";
 import { MIGRATIONS } from "./migrations";
@@ -60,6 +62,7 @@ interface TxRow {
   person_manual: number;
   payload: string;
   source_kind: string;
+  source_label: string;
   link_id: number | null;
   link_kind: LinkKind | null;
   link_role: string | null;
@@ -72,7 +75,7 @@ const TX_SELECT = `
          t.category_id, c.kind AS category_kind, c.name AS category_name, pc.name AS parent_name,
          t.item, t.memo, t.store, t.currency, t.original_amount, t.include_in_totals,
          t.person_id, p.name AS person_name, t.person_manual,
-         r.payload, s.kind AS source_kind,
+         r.payload, s.kind AS source_kind, s.label AS source_label,
          l.id AS link_id, l.kind AS link_kind, lm.role AS link_role, l.counted_role AS link_counted_role
   FROM transactions t
   JOIN raw_entries r ON r.id = t.raw_entry_id
@@ -114,6 +117,7 @@ function toLedgerRow(r: TxRow): LedgerRow {
     personManual: r.person_manual === 1,
     payload: JSON.parse(r.payload) as string[],
     sourceKind: r.source_kind,
+    sourceLabel: r.source_label,
     link:
       r.link_id === null
         ? null
@@ -753,7 +757,7 @@ export class SqliteLedgerRepository implements LedgerRepository {
 
   async createLink(link: NewLink): Promise<number> {
     const ids = link.members.map((m) => m.transactionId);
-    if (ids.length < 2) throw new Error("組には 2 件以上の取引が必要です");
+    if (ids.length < (link.kind === "transfer" ? 1 : 2)) throw new Error("組には 2 件以上の取引が必要です");
     if (new Set(ids).size !== ids.length) throw new Error("同じ取引が 2 回選ばれています");
     const marks = ids.map(() => "?").join(",");
     const [taken] = await this.db.select<{ n: number }>(
@@ -784,6 +788,7 @@ export class SqliteLedgerRepository implements LedgerRepository {
   }
 
   async deleteLink(id: number): Promise<void> {
+    await this.db.execute("DELETE FROM link_sources WHERE link_id = ?", [id]);
     await this.db.execute("DELETE FROM link_members WHERE link_id = ?", [id]);
     await this.db.execute("DELETE FROM links WHERE id = ?", [id]);
   }
@@ -832,6 +837,66 @@ export class SqliteLedgerRepository implements LedgerRepository {
       [batchId],
     );
     return (before?.n ?? 0) - (after?.n ?? 0);
+  }
+
+  // ---------- 振替ルール ----------
+
+  async listTransferRules(): Promise<TransferRule[]> {
+    const rows = await this.db.select<{ id: number; store_pattern: string; account_id: number | null }>(
+      "SELECT id, store_pattern, account_id FROM transfer_rules ORDER BY id",
+    );
+    return rows.map((r) => ({ id: r.id, storePattern: r.store_pattern, accountId: r.account_id }));
+  }
+
+  async createTransferRule(rule: NewTransferRule): Promise<number> {
+    const pattern = rule.storePattern.trim();
+    if (!pattern) throw new Error("お店に含まれる文字を入力してください");
+    const res = await this.db.execute(
+      "INSERT INTO transfer_rules (store_pattern, account_id) VALUES (?, ?)",
+      [pattern, rule.accountId],
+    );
+    await this.applyTransferRules();
+    return Number(res.lastInsertId);
+  }
+
+  async deleteTransferRule(id: number): Promise<void> {
+    const links = await this.db.select<{ link_id: number }>(
+      "SELECT link_id FROM link_sources WHERE transfer_rule_id = ?",
+      [id],
+    );
+    for (const l of links) await this.deleteLink(l.link_id);
+    await this.db.execute("DELETE FROM transfer_rules WHERE id = ?", [id]);
+  }
+
+  async applyTransferRules(): Promise<number> {
+    let count = 0;
+    for (const rule of await this.listTransferRules()) {
+      const params: SqlValue[] = [rule.storePattern];
+      let accountCond = "";
+      if (rule.accountId !== null) {
+        accountCond = " AND (t.from_account_id = ? OR t.to_account_id = ?)";
+        params.push(rule.accountId, rule.accountId);
+      }
+      const rows = await this.db.select<{ id: number; kind: string }>(
+        `SELECT t.id, t.kind FROM transactions t
+         WHERE t.kind IN ('payment', 'income') AND instr(t.store, ?) > 0${accountCond}
+           AND NOT EXISTS (SELECT 1 FROM link_members m WHERE m.transaction_id = t.id)`,
+        params,
+      );
+      for (const row of rows) {
+        const linkId = await this.createLink({
+          kind: "transfer",
+          countedRole: "none",
+          members: [{ transactionId: row.id, role: row.kind === "payment" ? "out" : "in" }],
+        });
+        await this.db.execute("INSERT INTO link_sources (link_id, transfer_rule_id) VALUES (?, ?)", [
+          linkId,
+          rule.id,
+        ]);
+        count++;
+      }
+    }
+    return count;
   }
 }
 
