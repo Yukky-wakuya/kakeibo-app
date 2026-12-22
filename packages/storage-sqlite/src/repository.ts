@@ -1,28 +1,25 @@
-import {
-  type Account,
-  type AmountByKey,
-  type Category,
-  type CategoryUpdate,
-  type LedgerRepository,
-  type LedgerRow,
-  type Link,
-  type LinkKind,
-  type MonthlySummary,
-  type NewCategory,
-  type NewLink,
-  type NewPersonRule,
-  type NewReconcileRule,
-  type NewTransferRule,
-  type NormalizedEntry,
-  type Person,
-  type PersonRule,
-  type ReconcileRule,
-  resolvePerson,
-  type StoredDefinition,
-  type SyncLink,
-  type TransactionFilter,
-  type TransactionPatch,
-  type TransferRule,
+import type {
+  Account,
+  AccountBalance,
+  AmountByKey,
+  Category,
+  CategoryUpdate,
+  LedgerRepository,
+  LedgerRow,
+  Link,
+  LinkKind,
+  MonthlySummary,
+  NewCategory,
+  NewLink,
+  NewReconcileRule,
+  NewTransferRule,
+  NormalizedEntry,
+  ReconcileRule,
+  StoredDefinition,
+  SyncLink,
+  TransactionFilter,
+  TransactionPatch,
+  TransferRule,
 } from "@oiko/core";
 import type { SqlDriver, SqlValue } from "./driver";
 import { MIGRATIONS } from "./migrations";
@@ -58,9 +55,6 @@ interface TxRow {
   currency: string;
   original_amount: number;
   include_in_totals: number;
-  person_id: number | null;
-  person_name: string | null;
-  person_manual: number;
   payload: string;
   source_kind: string;
   source_label: string;
@@ -75,7 +69,6 @@ const TX_SELECT = `
          fa.name AS from_account, ta.name AS to_account,
          t.category_id, c.kind AS category_kind, c.name AS category_name, pc.name AS parent_name,
          t.item, t.memo, t.store, t.currency, t.original_amount, t.include_in_totals,
-         t.person_id, p.name AS person_name, t.person_manual,
          r.payload, s.kind AS source_kind, s.label AS source_label,
          l.id AS link_id, l.kind AS link_kind, lm.role AS link_role, l.counted_role AS link_counted_role
   FROM transactions t
@@ -85,7 +78,6 @@ const TX_SELECT = `
   LEFT JOIN accounts ta ON ta.id = t.to_account_id
   LEFT JOIN categories c ON c.id = t.category_id
   LEFT JOIN categories pc ON pc.id = c.parent_id
-  LEFT JOIN persons p ON p.id = t.person_id
   LEFT JOIN link_members lm ON lm.transaction_id = t.id
   LEFT JOIN links l ON l.id = lm.link_id`;
 
@@ -113,9 +105,6 @@ function toLedgerRow(r: TxRow): LedgerRow {
     currency: r.currency,
     originalAmount: r.original_amount,
     includeInTotals: r.include_in_totals === 1,
-    personId: r.person_id,
-    person: r.person_name,
-    personManual: r.person_manual === 1,
     payload: JSON.parse(r.payload) as string[],
     sourceKind: r.source_kind,
     sourceLabel: r.source_label,
@@ -149,11 +138,6 @@ function buildWhere(f: TransactionFilter): { sql: string; params: SqlValue[] } {
   if (f.categoryId !== undefined) {
     where.push("(t.category_id = ? OR c.parent_id = ?)");
     params.push(f.categoryId, f.categoryId);
-  }
-  if (f.personId === null) where.push("t.person_id IS NULL");
-  else if (f.personId !== undefined) {
-    where.push("t.person_id = ?");
-    params.push(f.personId);
   }
   if (f.keyword?.trim()) {
     const like = `%${f.keyword.trim()}%`;
@@ -367,11 +351,6 @@ export class SqliteLedgerRepository implements LedgerRepository {
       sets.push("category_id = ?");
       params.push(patch.categoryId);
     }
-    if (patch.personId !== undefined) {
-      sets.push("person_id = ?", "person_manual = 1");
-      params.push(patch.personId);
-    }
-    if (patch.resetPersonToRules) sets.push("person_manual = 0");
     if (patch.includeInTotals !== undefined) {
       sets.push("include_in_totals = ?");
       params.push(bool(patch.includeInTotals));
@@ -382,10 +361,6 @@ export class SqliteLedgerRepository implements LedgerRepository {
     }
     if (sets.length === 0) return;
     await this.db.execute(`UPDATE transactions SET ${sets.join(", ")} WHERE id = ?`, [...params, id]);
-    // カテゴリ・メモの変更や手動解除はルールの結果に影響する
-    if (patch.resetPersonToRules || patch.categoryId !== undefined || patch.memo !== undefined) {
-      await this.applyPersonRules();
-    }
   }
 
   async listMonths(): Promise<string[]> {
@@ -399,7 +374,6 @@ export class SqliteLedgerRepository implements LedgerRepository {
     const base = `FROM transactions t
       LEFT JOIN categories c ON c.id = t.category_id
       LEFT JOIN categories pc ON pc.id = c.parent_id
-      LEFT JOIN persons p ON p.id = t.person_id
       WHERE t.include_in_totals = 1 AND ${NOT_SUPPRESSED} AND substr(t.date, 1, 7) = ?`;
     const [totals] = await this.db.select<{ income: number | null; expense: number | null }>(
       `SELECT SUM(CASE WHEN t.kind = 'income' THEN t.amount END) AS income,
@@ -426,12 +400,55 @@ export class SqliteLedgerRepository implements LedgerRepository {
         "c.id",
         "CASE WHEN pc.id IS NULL THEN c.name ELSE pc.name || ' / ' || c.name END",
       ),
-      expenseByPerson: await group("t.person_id", "p.name"),
     };
   }
 
   async listAccounts(): Promise<Account[]> {
     return this.db.select<Account>("SELECT id, name FROM accounts ORDER BY name");
+  }
+
+  async listAccountBalances(): Promise<AccountBalance[]> {
+    // 入金先なら +、支払元なら −。重複の組で集計に使わない側は同じお金の動きなので数えない
+    const rows = await this.db.select<{
+      id: number;
+      name: string;
+      as_of: string | null;
+      amount: number | null;
+      delta: number | null;
+    }>(
+      `SELECT a.id, a.name, b.as_of, b.amount,
+              (SELECT SUM(CASE WHEN t.to_account_id = a.id THEN t.amount ELSE 0 END)
+                    - SUM(CASE WHEN t.from_account_id = a.id THEN t.amount ELSE 0 END)
+               FROM transactions t
+               WHERE (t.from_account_id = a.id OR t.to_account_id = a.id) AND t.date > b.as_of
+                 AND NOT EXISTS (
+                   SELECT 1 FROM link_members sm JOIN links sl ON sl.id = sm.link_id
+                   WHERE sm.transaction_id = t.id AND sl.kind = 'duplicate' AND sm.role <> sl.counted_role)
+              ) AS delta
+       FROM accounts a LEFT JOIN account_balances b ON b.account_id = a.id
+       ORDER BY a.name`,
+    );
+    return rows.map((r) => ({
+      accountId: r.id,
+      name: r.name,
+      asOf: r.as_of,
+      baseAmount: r.amount,
+      balance: r.amount === null ? null : r.amount + (r.delta ?? 0),
+    }));
+  }
+
+  async setAccountBalance(accountId: number, asOf: string, amount: number): Promise<void> {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(asOf)) throw new Error(`日付「${asOf}」を解釈できません`);
+    if (!Number.isSafeInteger(amount)) throw new Error("残高は整数（円）で入力してください");
+    await this.db.execute(
+      `INSERT INTO account_balances (account_id, as_of, amount) VALUES (?, ?, ?)
+       ON CONFLICT (account_id) DO UPDATE SET as_of = excluded.as_of, amount = excluded.amount`,
+      [accountId, asOf, amount],
+    );
+  }
+
+  async clearAccountBalance(accountId: number): Promise<void> {
+    await this.db.execute("DELETE FROM account_balances WHERE account_id = ?", [accountId]);
   }
 
   // ---------- カテゴリ ----------
@@ -444,7 +461,11 @@ export class SqliteLedgerRepository implements LedgerRepository {
       name: string;
       sort_order: number;
       hidden: number;
-    }>("SELECT id, kind, parent_id, name, sort_order, hidden FROM categories ORDER BY sort_order, id");
+      color: string | null;
+      icon: string | null;
+    }>(
+      "SELECT id, kind, parent_id, name, sort_order, hidden, color, icon FROM categories ORDER BY sort_order, id",
+    );
     return rows.map((r) => ({
       id: r.id,
       kind: r.kind,
@@ -452,6 +473,8 @@ export class SqliteLedgerRepository implements LedgerRepository {
       name: r.name,
       sortOrder: r.sort_order,
       hidden: r.hidden === 1,
+      color: r.color,
+      icon: r.icon,
     }));
   }
 
@@ -498,7 +521,25 @@ export class SqliteLedgerRepository implements LedgerRepository {
     if (update.hidden !== undefined) {
       await this.db.execute("UPDATE categories SET hidden = ? WHERE id = ?", [bool(update.hidden), id]);
     }
-    if (update.name !== undefined) await this.applyPersonRules();
+    if (update.color !== undefined || update.icon !== undefined) {
+      const [cat] = await this.db.select<{ parent_id: number | null }>(
+        "SELECT parent_id FROM categories WHERE id = ?",
+        [id],
+      );
+      if (!cat) throw new Error("カテゴリが見つかりません");
+      if (cat.parent_id !== null) throw new Error("色とアイコンは大カテゴリにだけ設定できます");
+    }
+    if (update.color !== undefined) {
+      const color = update.color === null ? null : update.color.trim().toLowerCase();
+      if (color !== null && !/^#[0-9a-f]{6}$/.test(color))
+        throw new Error("色は #rrggbb の形式で指定してください");
+      await this.db.execute("UPDATE categories SET color = ? WHERE id = ?", [color, id]);
+    }
+    if (update.icon !== undefined) {
+      const icon = update.icon === null ? "" : update.icon.trim();
+      if ([...icon].length > 8) throw new Error("アイコンは絵文字 1 つ（8 文字まで）にしてください");
+      await this.db.execute("UPDATE categories SET icon = ? WHERE id = ?", [icon === "" ? null : icon, id]);
+    }
   }
 
   async deleteCategory(id: number, moveToId?: number): Promise<void> {
@@ -523,148 +564,6 @@ export class SqliteLedgerRepository implements LedgerRepository {
     }
     await this.db.execute(`DELETE FROM categories WHERE parent_id = ?`, [id]);
     await this.db.execute(`DELETE FROM categories WHERE id = ?`, [id]);
-    if ((used?.n ?? 0) > 0) await this.applyPersonRules();
-  }
-
-  // ---------- 負担者 ----------
-
-  async listPersons(): Promise<Person[]> {
-    const rows = await this.db.select<{ id: number; name: string; sort_order: number }>(
-      "SELECT id, name, sort_order FROM persons ORDER BY sort_order, id",
-    );
-    return rows.map((r) => ({ id: r.id, name: r.name, sortOrder: r.sort_order }));
-  }
-
-  async createPerson(name: string): Promise<number> {
-    const n = name.trim();
-    if (!n) throw new Error("名前を入力してください");
-    const [dup] = await this.db.select<{ id: number }>("SELECT id FROM persons WHERE name = ?", [n]);
-    if (dup) throw new Error(`「${n}」は既にいます`);
-    const [max] = await this.db.select<{ m: number | null }>("SELECT MAX(sort_order) AS m FROM persons");
-    const r = await this.db.execute("INSERT INTO persons (name, sort_order) VALUES (?, ?)", [
-      n,
-      (max?.m ?? 0) + 1,
-    ]);
-    return Number(r.lastInsertId);
-  }
-
-  async renamePerson(id: number, name: string): Promise<void> {
-    const n = name.trim();
-    if (!n) throw new Error("名前を入力してください");
-    const [dup] = await this.db.select<{ id: number }>("SELECT id FROM persons WHERE name = ? AND id <> ?", [
-      n,
-      id,
-    ]);
-    if (dup) throw new Error(`「${n}」は既にいます`);
-    await this.db.execute("UPDATE persons SET name = ? WHERE id = ?", [n, id]);
-  }
-
-  async deletePerson(id: number): Promise<void> {
-    await this.db.execute("DELETE FROM person_rules WHERE person_id = ?", [id]);
-    await this.db.execute("UPDATE transactions SET person_id = NULL, person_manual = 0 WHERE person_id = ?", [
-      id,
-    ]);
-    await this.db.execute("DELETE FROM persons WHERE id = ?", [id]);
-    await this.applyPersonRules();
-  }
-
-  // ---------- 負担者ルール ----------
-
-  async listPersonRules(): Promise<PersonRule[]> {
-    const rows = await this.db.select<{
-      id: number;
-      field: PersonRule["field"];
-      match: PersonRule["match"];
-      pattern: string;
-      person_id: number;
-      priority: number;
-    }>("SELECT id, field, match, pattern, person_id, priority FROM person_rules ORDER BY priority, id");
-    return rows.map((r) => ({
-      id: r.id,
-      field: r.field,
-      match: r.match,
-      pattern: r.pattern,
-      personId: r.person_id,
-      priority: r.priority,
-    }));
-  }
-
-  async createPersonRule(rule: NewPersonRule): Promise<number> {
-    if (!rule.pattern.trim()) throw new Error("条件の文字列を入力してください");
-    const [max] = await this.db.select<{ m: number | null }>("SELECT MAX(priority) AS m FROM person_rules");
-    const r = await this.db.execute(
-      "INSERT INTO person_rules (field, match, pattern, person_id, priority) VALUES (?, ?, ?, ?, ?)",
-      [rule.field, rule.match, rule.pattern.trim(), rule.personId, (max?.m ?? 0) + 1],
-    );
-    await this.applyPersonRules();
-    return Number(r.lastInsertId);
-  }
-
-  async updatePersonRule(id: number, rule: NewPersonRule): Promise<void> {
-    if (!rule.pattern.trim()) throw new Error("条件の文字列を入力してください");
-    await this.db.execute(
-      "UPDATE person_rules SET field = ?, match = ?, pattern = ?, person_id = ? WHERE id = ?",
-      [rule.field, rule.match, rule.pattern.trim(), rule.personId, id],
-    );
-    await this.applyPersonRules();
-  }
-
-  async deletePersonRule(id: number): Promise<void> {
-    await this.db.execute("DELETE FROM person_rules WHERE id = ?", [id]);
-    await this.applyPersonRules();
-  }
-
-  async reorderPersonRules(ids: readonly number[]): Promise<void> {
-    for (const [i, id] of ids.entries()) {
-      await this.db.execute("UPDATE person_rules SET priority = ? WHERE id = ?", [i + 1, id]);
-    }
-    await this.applyPersonRules();
-  }
-
-  async applyPersonRules(): Promise<number> {
-    const rules = await this.listPersonRules();
-    const rows = await this.db.select<{
-      id: number;
-      person_id: number | null;
-      from_account: string | null;
-      to_account: string | null;
-      store: string;
-      memo: string;
-      item: string;
-      category_name: string | null;
-      parent_name: string | null;
-    }>(
-      `SELECT t.id, t.person_id, fa.name AS from_account, ta.name AS to_account, t.store, t.memo, t.item,
-              c.name AS category_name, pc.name AS parent_name
-       FROM transactions t
-       LEFT JOIN accounts fa ON fa.id = t.from_account_id
-       LEFT JOIN accounts ta ON ta.id = t.to_account_id
-       LEFT JOIN categories c ON c.id = t.category_id
-       LEFT JOIN categories pc ON pc.id = c.parent_id
-       WHERE t.person_manual = 0`,
-    );
-    const changes: [number, number | null][] = [];
-    for (const r of rows) {
-      const isSub = r.parent_name !== null;
-      const personId = resolvePerson(rules, {
-        fromAccount: r.from_account,
-        toAccount: r.to_account,
-        store: r.store,
-        memo: r.memo,
-        item: r.item,
-        category: isSub ? r.parent_name : r.category_name,
-        subcategory: isSub ? r.category_name : null,
-      });
-      if (personId !== r.person_id) changes.push([r.id, personId]);
-    }
-    for (const part of chunks(changes, 400)) {
-      await this.db.execute(
-        `UPDATE transactions SET person_id = CASE id ${part.map(() => "WHEN ? THEN ?").join(" ")} END
-         WHERE id IN (${part.map(() => "?").join(",")})`,
-        [...part.flat(), ...part.map(([id]) => id)],
-      );
-    }
-    return changes.length;
   }
 
   // ---------- 照合ルール ----------

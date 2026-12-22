@@ -76,7 +76,6 @@ export function SummaryView() {
           </div>
           <div className="grid">
             <Breakdown title="カテゴリ別" items={s.expenseByCategory} total={s.expense} />
-            <Breakdown title="負担者別" items={s.expenseByPerson} total={s.expense} />
             <Breakdown title="内訳別" items={s.expenseBySubcategory} total={s.expense} />
           </div>
         </>

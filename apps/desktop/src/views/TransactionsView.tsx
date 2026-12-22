@@ -1,5 +1,6 @@
-import { type Category, isCounted, type LedgerRow, type Person, type TransactionFilter } from "@oiko/core";
+import { type Category, isCounted, type LedgerRow, type TransactionFilter } from "@oiko/core";
 import { useMemo, useState } from "react";
+import { type CategoryStyle, categoryStyles } from "../categoryStyle";
 import { errorMessage, KIND_LABEL, LINK_LABEL, monthRange, yen } from "../format";
 import { useRevision } from "../revision";
 import { useServices } from "../services";
@@ -14,10 +15,12 @@ export function CategorySelect(props: {
   onChange: (id: number | null) => void;
   allowNone?: boolean;
   noneLabel?: string;
+  id?: string;
 }) {
   const tops = props.categories.filter((c) => c.kind === props.kind && c.parentId === null);
   return (
     <select
+      id={props.id}
       value={props.value ?? ""}
       onChange={(e) => props.onChange(e.target.value === "" ? null : Number(e.target.value))}
     >
@@ -41,12 +44,12 @@ export function CategorySelect(props: {
 function Row({
   row,
   categories,
-  persons,
+  style,
   onChanged,
 }: {
   row: LedgerRow;
   categories: Category[];
-  persons: Person[];
+  style: (categoryId: number | null) => CategoryStyle;
   onChanged: () => void;
 }) {
   const { repo } = useServices();
@@ -72,12 +75,17 @@ function Row({
       </td>
       <td>
         {row.categoryKind ? (
-          <CategorySelect
-            categories={categories}
-            kind={row.categoryKind}
-            value={row.categoryId}
-            onChange={(id) => void patch({ categoryId: id })}
-          />
+          <div className="category-cell">
+            <span className="cat-icon" style={{ borderColor: style(row.categoryId).color }}>
+              {style(row.categoryId).icon ?? ""}
+            </span>
+            <CategorySelect
+              categories={categories}
+              kind={row.categoryKind}
+              value={row.categoryId}
+              onChange={(id) => void patch({ categoryId: id })}
+            />
+          </div>
         ) : (
           <span className="muted">-</span>
         )}
@@ -89,36 +97,6 @@ function Row({
       </td>
       <td className="memo">{row.memo}</td>
       <td className={`amount ${sign}`}>{yen(row.amount)}</td>
-      <td>
-        {row.kind === "payment" || row.kind === "income" ? (
-          <div className="person">
-            <select
-              value={row.personId ?? ""}
-              className={row.personManual ? "manual" : ""}
-              onChange={(e) =>
-                void patch({ personId: e.target.value === "" ? null : Number(e.target.value) })
-              }
-            >
-              <option value="">未設定</option>
-              {persons.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-            {row.personManual && (
-              <button
-                type="button"
-                className="link"
-                title="ルールに戻す"
-                onClick={() => void patch({ resetPersonToRules: true })}
-              >
-                ↺
-              </button>
-            )}
-          </div>
-        ) : null}
-      </td>
       <td className="center">
         <input
           type="checkbox"
@@ -144,7 +122,6 @@ export function TransactionsView() {
   const { repo } = useServices();
   const { revision, bump } = useRevision();
   const [month, setMonth] = useState<string>("");
-  const [personId, setPersonId] = useState<string>("all");
   const [categoryId, setCategoryId] = useState<number | null>(null);
   const [keyword, setKeyword] = useState("");
   const [page, setPage] = useState(0);
@@ -152,18 +129,15 @@ export function TransactionsView() {
   const filter = useMemo<TransactionFilter>(() => {
     const f: TransactionFilter = {};
     if (month) Object.assign(f, monthRange(month));
-    if (personId === "none") f.personId = null;
-    else if (personId !== "all") f.personId = Number(personId);
     if (categoryId !== null) f.categoryId = categoryId;
     if (keyword.trim()) f.keyword = keyword.trim();
     return f;
-  }, [month, personId, categoryId, keyword]);
+  }, [month, categoryId, keyword]);
 
   const meta = useData(
     async () => ({
       months: await repo.listMonths(),
       categories: await repo.listCategories(),
-      persons: await repo.listPersons(),
     }),
     [revision],
   );
@@ -176,7 +150,7 @@ export function TransactionsView() {
   );
 
   const categories = meta.data?.categories ?? [];
-  const persons = meta.data?.persons ?? [];
+  const style = useMemo(() => categoryStyles(categories), [categories]);
   const total = rows.data?.total ?? 0;
 
   return (
@@ -195,21 +169,6 @@ export function TransactionsView() {
           {meta.data?.months.map((m) => (
             <option key={m} value={m}>
               {m.replace("-", "年")}月
-            </option>
-          ))}
-        </select>
-        <select
-          value={personId}
-          onChange={(e) => {
-            setPersonId(e.target.value);
-            setPage(0);
-          }}
-        >
-          <option value="all">すべての負担者</option>
-          <option value="none">未設定のみ</option>
-          {persons.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
             </option>
           ))}
         </select>
@@ -250,13 +209,12 @@ export function TransactionsView() {
               <th>お店・品目</th>
               <th>メモ</th>
               <th className="amount">金額</th>
-              <th>負担者</th>
               <th>集計</th>
             </tr>
           </thead>
           <tbody>
             {rows.data?.items.map((r) => (
-              <Row key={r.id} row={r} categories={categories} persons={persons} onChanged={bump} />
+              <Row key={r.id} row={r} categories={categories} style={style} onChanged={bump} />
             ))}
           </tbody>
         </table>

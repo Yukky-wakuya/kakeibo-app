@@ -18,7 +18,6 @@ describe("月次集計（US2）", () => {
       日用雑貨: 481,
     });
     expect(oct.expenseBySubcategory.find((s) => s.key === "食費 / 2人の食費")?.amount).toBe(2400);
-    expect(oct.expenseByPerson).toEqual([{ id: null, key: "未設定", amount: 110071 }]);
   });
 
   it("月の一覧と空の月", async () => {
