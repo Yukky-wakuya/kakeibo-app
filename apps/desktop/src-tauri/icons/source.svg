@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Oiko のアプリアイコン（家 = oikos と、家計の ¥）。各サイズは tauri icon でこのファイルから生成する -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3a8571"/>
+      <stop offset="1" stop-color="#245a4b"/>
+    </linearGradient>
+  </defs>
+  <rect x="32" y="32" width="960" height="960" rx="216" fill="url(#bg)"/>
+  <path d="M512 214 L824 492 L742 492 L742 790 Q742 818 714 818 L310 818 Q282 818 282 790 L282 492 L200 492 Z"
+        fill="#ffffff" stroke="#ffffff" stroke-width="36" stroke-linejoin="round"/>
+  <circle cx="512" cy="626" r="132" fill="#f2a600"/>
+  <circle cx="512" cy="626" r="104" fill="none" stroke="#ffd36b" stroke-width="14"/>
+  <g fill="none" stroke="#245a4b" stroke-width="30" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M456 552 L512 622 L568 552"/>
+    <path d="M512 622 L512 708"/>
+    <path d="M466 636 L558 636"/>
+    <path d="M466 674 L558 674"/>
+  </g>
+</svg>
