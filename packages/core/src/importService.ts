@@ -8,7 +8,7 @@ export class UnsupportedFormatError extends Error {
   }
 }
 
-/** ファイルを適切な Importer で解析して帳簿に取り込み、カテゴリを補って負担者ルールを適用する。 */
+/** ファイルを適切な Importer で解析して帳簿に取り込み、カテゴリを補って振替ルールを適用する。 */
 export async function importFile(
   importers: readonly Importer[],
   repo: LedgerRepository,
@@ -26,7 +26,6 @@ export async function importFile(
     errorCount: errors.length,
   });
   const categorized = summary.newCount > 0 ? await repo.fillCategoriesFromHistory(summary.batchId) : 0;
-  await repo.applyPersonRules();
   if (summary.newCount > 0) await repo.applyTransferRules();
   return { ...summary, errors, sourceLabel: importer.sourceLabel, categorized };
 }

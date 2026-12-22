@@ -1,26 +1,103 @@
 import type { Category, CategoryKind } from "@oiko/core";
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { type CategoryStyle, categoryStyles, ICON_CHOICES } from "../categoryStyle";
 import { errorMessage } from "../format";
 import { useRevision } from "../revision";
 import { useServices } from "../services";
 import { useData } from "../useData";
 import { CategorySelect } from "./TransactionsView";
 
+/** 大カテゴリの色とアイコンの編集 */
+function StyleEditor({
+  cat,
+  current,
+  run,
+  onClose,
+}: {
+  cat: Category;
+  current: CategoryStyle;
+  run: (f: () => Promise<unknown>) => Promise<void>;
+  onClose: () => void;
+}) {
+  const { repo } = useServices();
+  const [color, setColor] = useState(current.color);
+  const [icon, setIcon] = useState(current.icon ?? "");
+  return (
+    <div className="style-box" data-testid="style-editor">
+      <div className="style-row">
+        <span>色</span>
+        <input
+          type="color"
+          value={color}
+          onChange={(e) => setColor(e.target.value)}
+          data-testid="style-color"
+        />
+        <span className="cat-icon big" style={{ borderColor: color }}>
+          {icon}
+        </span>
+        <span>アイコン</span>
+        <input
+          className="emoji-input"
+          value={icon}
+          onChange={(e) => setIcon(e.target.value)}
+          placeholder="絵文字"
+          data-testid="style-icon"
+        />
+      </div>
+      <div className="emoji-grid">
+        {ICON_CHOICES.map((e) => (
+          <button key={e} type="button" className={e === icon ? "active" : ""} onClick={() => setIcon(e)}>
+            {e}
+          </button>
+        ))}
+      </div>
+      <div className="style-row">
+        <button
+          type="button"
+          className="primary"
+          data-testid="style-save"
+          onClick={() =>
+            void run(() => repo.updateCategory(cat.id, { color, icon: icon || null })).then(onClose)
+          }
+        >
+          保存
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            void run(() => repo.updateCategory(cat.id, { color: null, icon: null })).then(onClose)
+          }
+        >
+          既定に戻す
+        </button>
+        <button type="button" onClick={onClose}>
+          取消
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function CategoryItem({
   cat,
   siblings,
   all,
+  style,
   run,
 }: {
   cat: Category;
   siblings: Category[];
   all: Category[];
+  style: (id: number | null) => CategoryStyle;
   run: (f: () => Promise<unknown>) => Promise<void>;
 }) {
   const { repo } = useServices();
   const [name, setName] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [moveTo, setMoveTo] = useState<number | null>(null);
+  const [styling, setStyling] = useState(false);
+  const isTop = cat.parentId === null;
+  const st = style(cat.id);
   const idx = siblings.findIndex((s) => s.id === cat.id);
   const swap = (delta: number) => {
     const other = siblings[idx + delta];
@@ -49,6 +126,18 @@ function CategoryItem({
         </form>
       ) : (
         <>
+          {isTop && (
+            <button
+              type="button"
+              className="swatch"
+              title="色とアイコンを変える"
+              onClick={() => setStyling(!styling)}
+              data-testid="style-button"
+            >
+              <i style={{ background: st.color }} />
+              <span className="cat-icon">{st.icon ?? ""}</span>
+            </button>
+          )}
           <span className="grow">{cat.name}</span>
           <button type="button" onClick={() => swap(-1)} disabled={idx <= 0}>
             ↑
@@ -70,6 +159,7 @@ function CategoryItem({
           </button>
         </>
       )}
+      {styling && <StyleEditor cat={cat} current={st} run={run} onClose={() => setStyling(false)} />}
       {deleting && (
         <div className="delete-box">
           <span>紐づく取引の移動先:</span>
@@ -127,7 +217,8 @@ export function CategoriesView() {
       setError(errorMessage(e));
     }
   };
-  const all = cats.data ?? [];
+  const all = useMemo(() => cats.data ?? [], [cats.data]);
+  const style = useMemo(() => categoryStyles(all), [all]);
 
   const tree = (kind: CategoryKind) => {
     const tops = all.filter((c) => c.kind === kind && c.parentId === null);
@@ -138,10 +229,10 @@ export function CategoriesView() {
           const subs = all.filter((c) => c.parentId === t.id);
           return (
             <div key={t.id} className="cat-group">
-              <CategoryItem cat={t} siblings={tops} all={all} run={run} />
+              <CategoryItem cat={t} siblings={tops} all={all} style={style} run={run} />
               <div className="subs">
                 {subs.map((s) => (
-                  <CategoryItem key={s.id} cat={s} siblings={subs} all={all} run={run} />
+                  <CategoryItem key={s.id} cat={s} siblings={subs} all={all} style={style} run={run} />
                 ))}
                 <AddForm
                   placeholder={`「${t.name}」に内訳を追加`}

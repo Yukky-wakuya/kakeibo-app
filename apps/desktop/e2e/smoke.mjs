@@ -49,6 +49,11 @@ if (appData) {
 }
 await page.goto(`${base.origin}/?db=${dbName}`);
 await page.waitForSelector(".sidebar", { timeout: 120000 });
+expect(
+  (await page.getAttribute('[data-page="dashboard"]', "class"))?.includes("active") &&
+    (await page.isVisible('[data-testid="entry-form"]')),
+  "起動するとダッシュボードが表示される",
+);
 const shot = async (name) =>
   shotDir && (await page.screenshot({ path: join(shotDir, `${name}.png`), fullPage: false }));
 
@@ -88,37 +93,7 @@ expect(
   "2026年10月の収入 ¥300,000",
 );
 
-// 負担者とルール
-await page.click('[data-page="persons"]');
-for (const name of ["たろう", "はなちゃん"]) {
-  await page.fill('input[placeholder="新しい負担者の名前"]', name);
-  await page.click('form.inline button[type="submit"]');
-  await page.waitForSelector(`.list li:has-text("${name}")`);
-}
-await page.selectOption(".rule-form select >> nth=0", "store");
-await page.fill(".rule-form input", "Suica（携帯決済）");
-await page.selectOption(".rule-form select >> nth=1", "contains");
-await page.selectOption(".rule-form select >> nth=2", { label: "はなちゃん" });
-await page.click('.rule-form button[type="submit"]');
-await page.waitForSelector("ol.rules li");
-await page.selectOption(".rule-form select >> nth=0", "account");
-await page.fill(".rule-form input", "モバイルSuica");
-await page.selectOption(".rule-form select >> nth=1", "exact");
-await page.selectOption(".rule-form select >> nth=2", { label: "たろう" });
-await page.click('.rule-form button[type="submit"]');
-await page.waitForFunction(() => document.querySelectorAll("ol.rules li").length === 2);
-await shot("3-persons");
-
-await page.click('[data-page="summary"]');
-await page.selectOption('[data-testid="summary-month"]', "2026-10");
-await page.waitForSelector('.card:has-text("負担者別") th:has-text("はなちゃん")');
-const personCard = await page.textContent('.card:has-text("負担者別")');
-expect(
-  personCard?.includes("はなちゃん") && personCard.includes("¥3,000"),
-  "名義の違う Suica がはなちゃんに ¥3,000",
-);
-expect(personCard?.includes("たろう") && personCard.includes("¥710"), "モバイルSuica がたろうに ¥710");
-await shot("4-summary");
+await shot("3-summary");
 
 // カテゴリを作成し、取引に付け替えると集計に反映される
 await page.click('[data-page="categories"]');
@@ -240,6 +215,78 @@ await page.click('[data-testid="chart-trend"] button:has-text("表で見る")');
 const tableText = await page.textContent('[data-testid="chart-trend"] table');
 expect(tableText?.includes("2026年11月"), "表で見ると月ごとの値が表示される");
 await shot("10-charts");
+
+// カテゴリの色とアイコン（007）
+await page.click('[data-page="categories"]');
+await page.click('.cat-group:has(> .cat .grow:text-is("食費")) > .cat [data-testid="style-button"]');
+await page.click('[data-testid="style-editor"] .emoji-grid button:text-is("🍞")');
+await page.fill('[data-testid="style-color"]', "#ec4647");
+await page.click('[data-testid="style-save"]');
+await page.waitForSelector('.cat-group:has(> .cat .grow:text-is("食費")) > .cat .swatch:has-text("🍞")');
+expect(true, "「食費」に色とアイコン 🍞 を設定");
+await shot("11-category-style");
+
+// ダッシュボード（007）: 月の値が月次集計と同じで、円グラフにカテゴリのアイコンが出る
+// グラフの 10 月の支出（月次集計と同じ値）と比べる
+const summaryExpense = /(¥[\d,]+)支出/.exec(tip ?? "")?.[1];
+await page.click('[data-page="dashboard"]');
+await page.selectOption('[data-testid="dashboard-month"]', "2026-10");
+await page.waitForFunction(
+  (v) => document.querySelector('[data-testid="dashboard-expense"]')?.textContent === v,
+  summaryExpense,
+);
+expect(true, `ダッシュボードの 10 月の支出がグラフ・月次集計と同じ（${summaryExpense}）`);
+await page.waitForSelector('[data-testid="pie-chart"] svg path.slice');
+const legend = await page.textContent(".pie-legend");
+expect(legend?.includes("🍞") && legend.includes("食費"), "円グラフの凡例にカテゴリのアイコンが出る");
+await page.locator('[data-testid="pie-chart"] path.slice').first().focus();
+const center = await page.textContent(".pie-center");
+expect(/¥[\d,]+/.test(center ?? "") && center?.includes("%"), `扇にフォーカスで金額と割合（${center}）`);
+await shot("12-dashboard");
+
+// 手入力（007）
+const now = new Date();
+const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+await page.selectOption('[data-testid="dashboard-month"]', thisMonth);
+await page.waitForSelector(`.totals[data-month="${thisMonth}"]`);
+const before = await page.textContent('[data-testid="dashboard-expense"]');
+const yenNum = (t) => Number((t ?? "").replace(/[^\d-]/g, ""));
+await page.fill('[data-testid="entry-amount"]', "1,234");
+await page.selectOption("#entry-category", { index: 1 });
+await page.fill('[data-testid="entry-from"]', "e2e財布");
+await page.fill('[data-testid="entry-store"]', "e2eテスト店");
+await page.click('[data-testid="entry-submit"]');
+await page.waitForSelector('[data-testid="entry-message"]:has-text("追加しました")');
+await page.waitForFunction(
+  (v) => document.querySelector('[data-testid="dashboard-expense"]')?.textContent !== v,
+  before,
+);
+const after = await page.textContent('[data-testid="dashboard-expense"]');
+expect(
+  yenNum(after) - yenNum(before) === 1234,
+  `手入力の 1,234 円が今月の支出に入る（${before} → ${after}）`,
+);
+await page.fill('[data-testid="entry-amount"]', "12.5");
+await page.click('[data-testid="entry-submit"]');
+await page.waitForSelector('[data-testid="entry-message"]:has-text("整数")');
+expect(true, "整数でない金額は追加しない");
+
+// 口座の残高と総資産（007）
+await page.click('[data-page="accounts"]');
+const row = page.locator('[data-testid="account-row"]:has-text("e2e財布")');
+await row.locator('button:has-text("残高を登録")').click();
+await row.locator('input[type="date"]').fill("2026-01-01");
+await row.locator('[data-testid="account-amount"]').fill("10000");
+await row.locator('button[type="submit"]').click();
+await page.waitForSelector(
+  '[data-testid="account-row"]:has-text("e2e財布") [data-testid="account-balance"]:text-is("¥8,766")',
+);
+expect(true, "基準 10,000 円から手入力の 1,234 円を引いた ¥8,766");
+await shot("13-accounts");
+await page.click('[data-page="dashboard"]');
+await page.waitForSelector('[data-testid="dashboard-assets"]:text-is("¥8,766")');
+expect(true, "ダッシュボードの総資産に ¥8,766");
+await shot("14-dashboard-assets");
 
 await page.goto(`${base.origin}/`);
 await browser.close();

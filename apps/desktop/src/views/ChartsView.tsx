@@ -1,17 +1,13 @@
 import type { MonthlySummary } from "@oiko/core";
 import { useMemo, useState } from "react";
+import { categoryStyles, NEUTRAL, PALETTE } from "../categoryStyle";
 import { yen } from "../format";
 import { useRevision } from "../revision";
 import { useServices } from "../services";
 import { useData } from "../useData";
 
-/**
- * 系列の色（dataviz の参照パレットの先頭から固定順。白い面に対して検証済み:
- * 隣接の CVD ΔE ≥ 11.8、通常視 ΔE ≥ 20.5。3:1 に届かない色があるため、値のラベルと表で補う）
- */
-const SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac"] as const;
-/** 「未設定」「その他」用の中立色（系列の色は使わない） */
-const NEUTRAL = "#a8a49b";
+/** 系列の色（収入・支出）。パレットは categoryStyle.ts で検証済みのもの */
+const SERIES = PALETTE;
 
 const monthLabel = (m: string) => `${Number(m.slice(5))}月`;
 const fullMonth = (m: string) => `${m.slice(0, 4)}年${Number(m.slice(5))}月`;
@@ -219,8 +215,15 @@ function ColumnChart(props: {
   );
 }
 
-/** 横棒の一覧（1 系列。値は棒の外に表示） */
-function BarList({ items, color }: { items: { label: string; value: number }[]; color: string }) {
+interface BarItem {
+  label: string;
+  value: number;
+  color: string;
+  icon: string | null;
+}
+
+/** 横棒の一覧（棒の色はカテゴリの色。名前・アイコン・値を文字で添える） */
+function BarList({ items }: { items: BarItem[] }) {
   const [table, setTable] = useState(false);
   const max = Math.max(1, ...items.map((i) => i.value));
   const total = items.reduce((s, i) => s + i.value, 0);
@@ -237,7 +240,10 @@ function BarList({ items, color }: { items: { label: string; value: number }[]; 
           <tbody>
             {items.map((i) => (
               <tr key={i.label}>
-                <th>{i.label}</th>
+                <th>
+                  {i.icon && <span className="cat-icon">{i.icon}</span>}
+                  {i.label}
+                </th>
                 <td className="amount">{yen(i.value)}</td>
                 <td className="amount">{total ? `${Math.round((i.value / total) * 100)}%` : ""}</td>
               </tr>
@@ -252,11 +258,14 @@ function BarList({ items, color }: { items: { label: string; value: number }[]; 
               className="barlist-row"
               title={`${i.label}: ${yen(i.value)}（${total ? Math.round((i.value / total) * 100) : 0}%）`}
             >
-              <span className="barlist-label">{i.label}</span>
+              <span className="barlist-label">
+                <span className="cat-icon">{i.icon ?? ""}</span>
+                {i.label}
+              </span>
               <span className="barlist-track">
                 <span
                   className="barlist-bar"
-                  style={{ width: `${(Math.max(0, i.value) / max) * 100}%`, background: color }}
+                  style={{ width: `${(Math.max(0, i.value) / max) * 100}%`, background: i.color }}
                 />
                 <span className="barlist-value">{yen(i.value)}</span>
               </span>
@@ -269,11 +278,17 @@ function BarList({ items, color }: { items: { label: string; value: number }[]; 
 }
 
 /** 上位 n 件と残りにまとめる（「その他」という名前のカテゴリと区別するため件数を書く） */
-function topN(list: { key: string; amount: number }[], n: number) {
+function topN(
+  list: { id: number | null; key: string; amount: number }[],
+  n: number,
+  style: ReturnType<typeof categoryStyles>,
+): BarItem[] {
   const sorted = [...list].sort((a, b) => b.amount - a.amount);
-  const head = sorted.slice(0, n).map((x) => ({ label: x.key, value: x.amount }));
+  const head = sorted.slice(0, n).map((x) => ({ label: x.key, value: x.amount, ...style(x.id) }));
   const rest = sorted.slice(n).reduce((s, x) => s + x.amount, 0);
-  return sorted.length > n ? [...head, { label: `ほか ${sorted.length - n} 件`, value: rest }] : head;
+  return sorted.length > n
+    ? [...head, { label: `ほか ${sorted.length - n} 件`, value: rest, color: NEUTRAL, icon: null }]
+    : head;
 }
 
 export function ChartsView() {
@@ -284,29 +299,14 @@ export function ChartsView() {
     const months = (await repo.listMonths()).slice(0, 24).reverse();
     const summaries: MonthlySummary[] = [];
     for (const m of months) summaries.push(await repo.monthlySummary(m));
-    return { summaries, persons: await repo.listPersons() };
+    return { summaries, categories: await repo.listCategories() };
   }, [revision]);
   const summaries = useMemo(() => (data.data?.summaries ?? []).slice(-span), [data.data, span]);
   const months = summaries.map((s) => s.month);
   const [month, setMonth] = useState<string | null>(null);
   const selected = summaries.find((s) => s.month === month) ?? summaries.at(-1);
 
-  // 負担者は登録順で色を固定する（絞り込みで色が入れ替わらないように）。5 人目以降と未設定は中立色の「その他・未設定」
-  const personSeries: Series[] = useMemo(() => {
-    const persons = data.data?.persons ?? [];
-    const named = persons.slice(0, SERIES.length).map((p, k) => ({
-      name: p.name,
-      color: SERIES[k] as string,
-      values: summaries.map((s) => s.expenseByPerson.find((x) => x.id === p.id)?.amount ?? 0),
-    }));
-    const namedIds = new Set(persons.slice(0, SERIES.length).map((p) => p.id));
-    const rest = summaries.map((s) =>
-      s.expenseByPerson.filter((x) => x.id === null || !namedIds.has(x.id)).reduce((a, x) => a + x.amount, 0),
-    );
-    return rest.some((v) => v !== 0)
-      ? [...named, { name: "その他・未設定", color: NEUTRAL, values: rest }]
-      : named;
-  }, [data.data, summaries]);
+  const style = useMemo(() => categoryStyles(data.data?.categories ?? []), [data.data]);
 
   if (data.data && summaries.length === 0) {
     return (
@@ -357,16 +357,7 @@ export function ChartsView() {
             ))}
           </select>
         </div>
-        {selected && <BarList items={topN(selected.expenseByCategory, 8)} color={SERIES[0]} />}
-      </div>
-
-      <div className="card">
-        <h2>負担者別の支出の推移</h2>
-        {personSeries.length > 0 ? (
-          <ColumnChart testId="chart-persons" categories={months} series={personSeries} stacked />
-        ) : (
-          <p className="muted">負担者を登録すると表示されます。</p>
-        )}
+        {selected && <BarList items={topN(selected.expenseByCategory, 8, style)} />}
       </div>
     </section>
   );

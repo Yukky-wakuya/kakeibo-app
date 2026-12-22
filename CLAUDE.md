@@ -40,6 +40,10 @@ apps/desktop               Tauri 2 + React。アダプターの組み立ては s
 - **Zaim API（005）**: HTTP は `HttpPort` を注入する（アプリは tauri-plugin-http、テストは `test/fakeZaim.ts`）。
   資格情報は Rust の `secret_get/set/delete`（Windows 資格情報マネージャー、名前は `zaim` のみ許可）にだけ保存する。
   実アカウントへの書き戻しは自動テストで行わない。
+- **ダッシュボード（007）**: 起動時の画面。手入力は core の `addManualTransaction` が取込元 `manual` の生明細として
+  `importEntries` に渡す（`raw_entries` の不変性を保つ）。口座の残高は `account_balances` の基準 + 基準日より後の取引
+  （入金先 +、支払元 −、重複の組の集計外の側は除く）。カテゴリの色・アイコンは大カテゴリに保存し、既定値は
+  `apps/desktop/src/categoryStyle.ts` で決める。負担者の機能は 007 で削除した（テーブル・列は残るが使わない）。
 - **取込形式（003）**: CSV の形式追加はまず定義（`MappingDefinition`）で足りないか考える。同梱の定義は
   `packages/adapter-mapped-csv/src/presets.ts`、利用者の定義は `import_definitions` に JSON で保存し、
   `apps/desktop/src/importers.ts` で組み立てる（判別順: Zaim → 利用者 → 同梱）。

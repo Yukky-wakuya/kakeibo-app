@@ -1,5 +1,6 @@
 import type {
   Account,
+  AccountBalance,
   Category,
   CategoryKind,
   ImportSummary,
@@ -12,8 +13,6 @@ import type {
   NewTransferRule,
   NormalizedEntry,
   ParseResult,
-  Person,
-  PersonRule,
   ReconcileRule,
   StoredDefinition,
   SyncLink,
@@ -48,9 +47,11 @@ export interface CategoryUpdate {
   name?: string;
   sortOrder?: number;
   hidden?: boolean;
+  /** #rrggbb。null で既定の色に戻す（大カテゴリのみ） */
+  color?: string | null;
+  /** 絵文字。null で既定のアイコンに戻す（大カテゴリのみ） */
+  icon?: string | null;
 }
-
-export type NewPersonRule = Omit<PersonRule, "id" | "priority">;
 
 /** 帳簿の保存先アダプターが実装する。 */
 export interface LedgerRepository {
@@ -71,26 +72,17 @@ export interface LedgerRepository {
   listMonths(): Promise<string[]>;
 
   listAccounts(): Promise<Account[]>;
+  /** すべての口座と、基準を登録した口座の現在残高 */
+  listAccountBalances(): Promise<AccountBalance[]>;
+  /** 口座の基準（asOf の日の終わりの残高）を登録・置き換える */
+  setAccountBalance(accountId: number, asOf: string, amount: number): Promise<void>;
+  clearAccountBalance(accountId: number): Promise<void>;
 
   listCategories(): Promise<Category[]>;
   createCategory(input: NewCategory): Promise<number>;
   updateCategory(id: number, update: CategoryUpdate): Promise<void>;
   /** 取引が紐づく場合は moveToId が必須 */
   deleteCategory(id: number, moveToId?: number): Promise<void>;
-
-  listPersons(): Promise<Person[]>;
-  createPerson(name: string): Promise<number>;
-  renamePerson(id: number, name: string): Promise<void>;
-  deletePerson(id: number): Promise<void>;
-
-  listPersonRules(): Promise<PersonRule[]>;
-  createPersonRule(rule: NewPersonRule): Promise<number>;
-  updatePersonRule(id: number, rule: NewPersonRule): Promise<void>;
-  deletePersonRule(id: number): Promise<void>;
-  /** ルールの並び（優先順位）を ids の順に置き換える */
-  reorderPersonRules(ids: readonly number[]): Promise<void>;
-  /** 手動設定以外の取引にルールを再適用し、変更件数を返す */
-  applyPersonRules(): Promise<number>;
 
   listReconcileRules(): Promise<ReconcileRule[]>;
   createReconcileRule(rule: NewReconcileRule): Promise<number>;

@@ -127,4 +127,14 @@ export const MIGRATIONS: readonly string[] = [
     PRIMARY KEY (provider, remote_id)
   );
   `,
+  // 007: カテゴリの色・アイコン、口座の基準残高（負担者のテーブル・列は使わなくなったが残す）
+  `
+  ALTER TABLE categories ADD COLUMN color TEXT;
+  ALTER TABLE categories ADD COLUMN icon TEXT;
+  CREATE TABLE account_balances (
+    account_id INTEGER PRIMARY KEY REFERENCES accounts(id),
+    as_of TEXT NOT NULL,
+    amount INTEGER NOT NULL
+  );
+  `,
 ];

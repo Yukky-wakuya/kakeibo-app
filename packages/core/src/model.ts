@@ -58,24 +58,36 @@ export interface Category {
   name: string;
   sortOrder: number;
   hidden: boolean;
+  /** 表示色（#rrggbb）。null なら既定の色 */
+  color: string | null;
+  /** 絵文字のアイコン。null なら既定のアイコン */
+  icon: string | null;
 }
 
-export interface Person {
-  id: number;
+/** 口座の残高。基準（asOf の日の終わりの残高 baseAmount）を登録した口座だけ balance を持つ */
+export interface AccountBalance {
+  accountId: number;
   name: string;
-  sortOrder: number;
+  asOf: string | null;
+  baseAmount: number | null;
+  /** 基準残高 + 基準日より後の取引の増減。未登録なら null */
+  balance: number | null;
 }
 
-export type RuleField = "account" | "store" | "category" | "subcategory" | "tag" | "item";
-export type RuleMatch = "exact" | "contains";
-
-export interface PersonRule {
-  id: number;
-  field: RuleField;
-  match: RuleMatch;
-  pattern: string;
-  personId: number;
-  priority: number;
+/** 手入力する取引（カテゴリ・口座は名前で指定し、なければ登録される） */
+export interface ManualEntryInput {
+  kind: "payment" | "income" | "transfer";
+  date: string;
+  amount: number;
+  category: string | null;
+  subcategory: string | null;
+  /** 支出・振替の出どころ */
+  fromAccount: string | null;
+  /** 収入・振替の行き先 */
+  toAccount: string | null;
+  store: string;
+  item: string;
+  memo: string;
 }
 
 /** 一覧・書き出しで使う、名前を解決済みの取引 */
@@ -96,9 +108,6 @@ export interface LedgerRow {
   currency: string;
   originalAmount: number;
   includeInTotals: boolean;
-  personId: number | null;
-  person: string | null;
-  personManual: boolean;
   /** 取り込んだ元の列値 */
   payload: string[];
   sourceKind: string;
@@ -117,8 +126,6 @@ export interface TransactionFilter {
   to?: string;
   accountId?: number;
   categoryId?: number;
-  /** null を指定すると負担者未設定の取引 */
-  personId?: number | null;
   keyword?: string;
   /** 既定は新しい日付順。書き出しでは取り込み順を使う */
   sort?: "date-desc" | "import-order";
@@ -139,15 +146,10 @@ export interface MonthlySummary {
   balance: number;
   expenseByCategory: AmountByKey[];
   expenseBySubcategory: AmountByKey[];
-  expenseByPerson: AmountByKey[];
 }
 
 export interface TransactionPatch {
   categoryId?: number | null;
-  /** null で負担者を外す。undefined なら変更しない */
-  personId?: number | null;
-  /** 手動指定を解除してルールに戻す */
-  resetPersonToRules?: boolean;
   includeInTotals?: boolean;
   memo?: string;
 }
