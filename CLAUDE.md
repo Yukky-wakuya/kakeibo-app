@@ -1,0 +1,76 @@
+# Oiko — 開発ガイド（AI エージェント・人間共通）
+
+Zaim 互換の Windows 向け家計簿アプリ。原則は `.specify/memory/constitution.md`（憲章）にあり、本書より優先する。
+
+## コマンド
+
+```powershell
+pnpm install
+pnpm check      # 型チェック（tsc）+ lint（Biome）+ 依存方向（dependency-cruiser）
+pnpm test       # Vitest（全パッケージ）
+pnpm dev        # アプリ起動（tauri dev）
+pnpm --filter @oiko/desktop e2e   # 起動中のアプリに CDP 接続するスモークテスト（下記参照）
+```
+
+変更を終えたら `pnpm check` と `pnpm test` が通ることを必ず確認する。
+
+## 構成と依存方向
+
+```
+packages/core              ドメイン型・ポート・サービス（純粋 TS。I/O 禁止）
+packages/csv-kit           文字コード判別・CSV 読み書き（汎用）
+packages/adapter-zaim-csv  Zaim CSV ⇄ 正規化明細（Importer / Exporter）
+packages/adapter-mapped-csv 定義（JSON）で銀行・カードの CSV を読む Importer と同梱の定義
+packages/adapter-zaim-api   Zaim API（OAuth 1.0a 署名・クライアント・取り込み・書き戻し）。HTTP は注入
+packages/storage-sqlite    LedgerRepository の SQLite 実装（SqlDriver 経由）
+apps/desktop               Tauri 2 + React。アダプターの組み立ては src/services.ts のみ
+```
+
+- 依存は `apps → adapters/storage → core`、`adapter-zaim-csv → csv-kit` のみ。dependency-cruiser が CI で検査する。
+- 新しい取込元（銀行・カード CSV、API）は `Importer` を実装する新パッケージとして追加し、`services.ts` に登録する。
+  core の変更が必要になったらポート設計を見直す。
+
+## 機能ごとの要点
+
+- **照合（002）**: 探索は `packages/core/src/reconcile.ts`（純粋関数）。組は `links` / `link_members` に保存し、
+  集計からの除外は SQL（`NOT_SUPPRESSED`）で判定する。取引の `include_in_totals` は書き換えない。
+  「集計に入るか」は `isCounted(row)` で判定する。
+- **重複・振替（004）**: 同じ組の仕組みに `duplicate`（first / second）と `transfer`（out / in、集計に使う役割は
+  `none`）を追加。探索は `packages/core/src/pairing.ts`。片側だけの振替は振替ルールが作る 1 件の組（`link_sources`）。
+- **Zaim API（005）**: HTTP は `HttpPort` を注入する（アプリは tauri-plugin-http、テストは `test/fakeZaim.ts`）。
+  資格情報は Rust の `secret_get/set/delete`（Windows 資格情報マネージャー、名前は `zaim` のみ許可）にだけ保存する。
+  実アカウントへの書き戻しは自動テストで行わない。
+- **ダッシュボード（007）**: 起動時の画面。手入力は core の `addManualTransaction` が取込元 `manual` の生明細として
+  `importEntries` に渡す（`raw_entries` の不変性を保つ）。口座の残高は `account_balances` の基準 + 基準日より後の取引
+  （入金先 +、支払元 −、重複の組の集計外の側は除く）。カテゴリの色・アイコンは大カテゴリに保存し、既定値は
+  `apps/desktop/src/categoryStyle.ts` で決める。負担者の機能は 007 で削除した（テーブル・列は残るが使わない）。
+- **取込形式（003）**: CSV の形式追加はまず定義（`MappingDefinition`）で足りないか考える。同梱の定義は
+  `packages/adapter-mapped-csv/src/presets.ts`、利用者の定義は `import_definitions` に JSON で保存し、
+  `apps/desktop/src/importers.ts` で組み立てる（判別順: Zaim → 利用者 → 同梱）。
+
+## 規約
+
+- 金額は整数円。浮動小数点で計算しない。マイナス・0 円の明細を捨てない。
+- `raw_entries` は不変。利用者の編集は `transactions` にだけ反映する。
+- スキーマ変更は `packages/storage-sqlite/src/migrations.ts` に新しい要素を追加する（既存要素は書き換えない）。
+- テストを先に書く。取込アダプターは `fixtures/` のゴールデンテストを持つ。
+- 実在の明細・氏名・口座番号をコミットしない。実データは `private/`（git 管理外）に置けば
+  ローカルでのみ往復テストが追加で走る。
+- UI の文言は日本語。
+
+## 開発の流れ（Spec Kit）
+
+`/speckit-specify` → `/speckit-clarify` → `/speckit-plan` → `/speckit-tasks` → `/speckit-implement` → `/speckit-converge`。
+仕様・計画は `specs/NNN-*/`。ブランチは `develop` から `NNN-slug` で切る。
+
+## e2e スモークテスト
+
+1. `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222` を設定して `pnpm dev`
+2. `pnpm --filter @oiko/desktop e2e`
+
+アプリは `?db=<名前>` で別 DB（`%APPDATA%\com.oiko.app\oiko-<名前>.db`）を使えるため、テストは本番の `oiko.db` を汚さない。
+
+## 既知の注意点
+
+- tauri-plugin-sql は接続プールのため、`TauriSqlDriver` で全 SQL を直列化している（並行書き込みで "database is locked" になる）。
+- dependency-cruiser は TypeScript 7.0 の API に未対応のため、TypeScript は 6 系に固定している。

@@ -1,0 +1,293 @@
+// 起動中の Oiko（tauri dev, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222）に
+// CDP で接続し、取り込み〜集計〜負担者ルールまでを確認するスモークテスト。
+// 本番の oiko.db は使わず、?db=e2e-<時刻> で実行ごとに新しい DB ファイルを使う。
+import { readdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright-core";
+
+const root = fileURLToPath(new URL("../../../", import.meta.url));
+const fixture = join(root, "fixtures", "zaim", "sample-sjis.csv");
+const overlapFixture = join(root, "fixtures", "zaim", "overlap.csv");
+const cardFixture = join(root, "fixtures", "mapped", "rakuten-card.csv");
+const customBankFixture = join(root, "fixtures", "mapped", "custom-bank.csv");
+const shotDir = process.env.OIKO_SHOT_DIR;
+const appData = process.env.APPDATA;
+
+async function connect() {
+  for (let i = 0; i < 180; i++) {
+    try {
+      return await chromium.connectOverCDP("http://127.0.0.1:9222");
+    } catch {
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+  }
+  throw new Error("WebView2 のデバッグポートに接続できませんでした");
+}
+
+function expect(cond, message) {
+  if (!cond) throw new Error(`失敗: ${message}`);
+  console.log(`✓ ${message}`);
+}
+
+const browser = await connect();
+const page = browser.contexts()[0]?.pages()[0];
+if (!page) throw new Error("ページが見つかりません");
+const base = new URL(page.url());
+
+// 実行ごとに新しい e2e 用 DB を使い、以前の e2e DB は消せるものだけ消す
+const dbName = `e2e-${Date.now()}`;
+if (appData) {
+  const dir = join(appData, "com.oiko.app");
+  for (const f of readdirSync(dir).filter((n) => n.startsWith("oiko-e2e-"))) {
+    try {
+      rmSync(join(dir, f), { force: true });
+    } catch {
+      // 使用中のファイルは次回に回す
+    }
+  }
+}
+await page.goto(`${base.origin}/?db=${dbName}`);
+await page.waitForSelector(".sidebar", { timeout: 120000 });
+expect(
+  (await page.getAttribute('[data-page="dashboard"]', "class"))?.includes("active") &&
+    (await page.isVisible('[data-testid="entry-form"]')),
+  "起動するとダッシュボードが表示される",
+);
+const shot = async (name) =>
+  shotDir && (await page.screenshot({ path: join(shotDir, `${name}.png`), fullPage: false }));
+
+// 取り込み（Shift_JIS）
+await page.click('[data-page="import"]');
+await page.setInputFiles('[data-testid="import-input"]', fixture);
+await page.waitForSelector('[data-testid="import-results"] li');
+const result = await page.textContent('[data-testid="import-results"] li');
+expect(result?.includes("新規 25 件"), `Shift_JIS の取り込みで 25 件が新規（${result?.trim()}）`);
+
+// 再取り込みで増えない
+await page.setInputFiles('[data-testid="import-input"]', fixture);
+await page.waitForFunction(
+  () => document.querySelectorAll('[data-testid="import-results"] > li').length === 2,
+);
+const again = await page.textContent('[data-testid="import-results"] li');
+expect(again?.includes("新規 0 件") && again.includes("既存 25 件"), "再取り込みで新規 0 件");
+await shot("1-import");
+
+// 一覧
+await page.click('[data-page="transactions"]');
+await page.waitForSelector("table.ledger tbody tr");
+const count = await page.textContent('[data-testid="tx-count"]');
+expect(count?.trim() === "25 件", `一覧に 25 件（${count?.trim()}）`);
+expect((await page.textContent("table.ledger")).includes("スーパーみどり"), "日本語が文字化けしていない");
+await shot("2-transactions");
+
+// 月次集計
+await page.click('[data-page="summary"]');
+await page.selectOption('[data-testid="summary-month"]', "2026-10");
+await page.waitForFunction(
+  () => document.querySelector('[data-testid="summary-expense"]')?.textContent === "¥110,071",
+);
+expect(true, "2026年10月の支出 ¥110,071");
+expect(
+  (await page.textContent('[data-testid="summary-income"]')) === "¥300,000",
+  "2026年10月の収入 ¥300,000",
+);
+
+await shot("3-summary");
+
+// カテゴリを作成し、取引に付け替えると集計に反映される
+await page.click('[data-page="categories"]');
+await page.fill('input[placeholder="大カテゴリを追加"] >> nth=0', "サブスク");
+await page.click('form.add:has(input[placeholder="大カテゴリを追加"]) button >> nth=0');
+await page.waitForSelector('.cat .grow:text-is("サブスク")');
+expect(true, "大カテゴリ「サブスク」を作成");
+await shot("5-categories");
+await page.click('[data-page="transactions"]');
+await page.fill('input[type="search"]', "AI SERVICE");
+await page.waitForFunction(
+  () => document.querySelector('[data-testid="tx-count"]')?.textContent?.trim() === "1 件",
+);
+await page.selectOption("table.ledger tbody tr >> nth=0 >> select >> nth=0", { label: "サブスク" });
+await page.click('[data-page="summary"]');
+await page.selectOption('[data-testid="summary-month"]', "2026-11");
+await page.waitForSelector('.card:has-text("カテゴリ別") th:has-text("サブスク")');
+expect(
+  (await page.textContent('.card:has-text("カテゴリ別")'))?.includes("¥3,610"),
+  "付け替えた取引が 11 月の「サブスク」に ¥3,610",
+);
+
+// 照合（002）: 通販の明細とカードの請求を結びつける
+await page.click('[data-page="import"]');
+await page.setInputFiles('[data-testid="import-input"]', overlapFixture);
+await page.waitForSelector('[data-testid="import-results"] li:has-text("overlap.csv")');
+await page.click('[data-page="reconcile"]');
+await page.click('[data-testid="rule-new"]');
+const pattern = await page.inputValue('[data-testid="rule-pattern"]');
+expect(pattern === "通販サイトA", `通販らしい口座からルールの入力が補われる（${pattern}）`);
+await page.click('[data-testid="rule-save"]');
+await page.click('[data-testid="search"]');
+await page.waitForSelector('[data-testid="suggestion"]');
+const suggestions = await page.locator('[data-testid="suggestion"]').count();
+expect(suggestions === 6, `候補が 6 組（${suggestions}）`);
+expect(
+  (await page.textContent('[data-testid="confirm"]'))?.includes("5 組"),
+  "要確認の 1 組を除いた 5 組が選ばれている",
+);
+await shot("6-reconcile");
+await page.click('[data-testid="confirm"]');
+await page.waitForSelector('.notice:has-text("5 組を結びつけました")');
+await page.click('[data-testid="tab-links"]');
+await page.waitForSelector('[data-testid="link-list"] .match');
+expect((await page.locator('[data-testid="link-list"] .match').count()) === 5, "結びつけた組が 5 組");
+await page.click('[data-page="transactions"]');
+await page.fill('input[type="search"]', "通販サイトA");
+await page.waitForSelector('[data-testid="link-badge"]');
+const off = await page.locator('[data-testid="link-badge"]:text-is("照合で集計外")').count();
+expect(off === 5, `請求 5 件が「照合で集計外」（${off}）`);
+await shot("7-linked");
+
+// 取込形式（003）: 同梱の楽天カードで取り込み、カテゴリが補われる
+await page.click('[data-page="import"]');
+await page.setInputFiles('[data-testid="import-input"]', cardFixture);
+await page.waitForSelector('[data-testid="import-results"] li:has-text("rakuten-card.csv")');
+const card = await page.textContent('[data-testid="import-results"] li');
+expect(
+  card?.includes("楽天カード") && card.includes("新規 7 件") && card.includes("カテゴリを補った"),
+  `楽天カードの CSV を判別して取り込み、カテゴリを補う（${card?.trim()}）`,
+);
+
+// 画面だけで新しい取込形式を作る
+await page.click('[data-page="formats"]');
+await page.click('[data-testid="format-new"]');
+await page.setInputFiles('[data-testid="format-sample"]', customBankFixture);
+await page.fill('[data-testid="format-name"]', "サンプル銀行");
+await page.fill('[data-testid="format-account"]', "サンプル銀行 普通");
+await page.click('[data-testid="amount-pair"]');
+await page.fill('[data-testid="col-date"]', "日付");
+await page.fill('[data-testid="col-store"]', "摘要");
+await page.fill('[data-testid="col-outflow"]', "お支払金額");
+await page.fill('[data-testid="col-inflow"]', "お預り金額");
+await page.waitForSelector('[data-testid="format-preview"] .notice');
+const previewText = await page.textContent('[data-testid="format-preview"] .notice');
+expect(previewText?.includes("明細 3 件・エラー 0 件"), `プレビューで 3 件を解釈（${previewText}）`);
+await shot("8-format");
+await page.click('[data-testid="format-save"]');
+await page.waitForSelector('[data-testid="format-list"] li:has-text("サンプル銀行")');
+await page.click('[data-page="import"]');
+await page.setInputFiles('[data-testid="import-input"]', customBankFixture);
+await page.waitForSelector('[data-testid="import-results"] li:has-text("custom-bank.csv")');
+const bank = await page.textContent('[data-testid="import-results"] li');
+expect(bank?.includes("サンプル銀行: 新規 3 件"), `作った形式で取り込める（${bank?.trim()}）`);
+
+// 重複・振替（004）
+await page.click('[data-page="pairs"]');
+await page.click('[data-testid="transfer-search"]');
+await page.waitForSelector('[data-testid="transfer-suggestion"]');
+const transferText = await page.textContent('[data-testid="transfer-suggestion"] >> nth=0');
+expect(transferText?.includes("¥5,000"), "Suica へのチャージ 5,000 円が振替の候補になる");
+await page.click('[data-testid="transfer-confirm"]');
+await page.waitForSelector('.notice:has-text("組を結びつけました")');
+await page.fill('[data-testid="transfer-pattern"]', "カードサービス");
+await page.click('[data-testid="transfer-rule-add"]');
+await page.waitForSelector('[data-testid="transfer-rules"] li:has-text("カードサービス")');
+const ruleText = await page.textContent('[data-testid="transfer-rules"] li');
+expect(
+  /該当 [2-9]/.test(ruleText ?? ""),
+  `振替ルールが Zaim と銀行 CSV の引き落としに適用される（${ruleText?.trim()}）`,
+);
+await shot("9-pairs");
+await page.click('[data-page="transactions"]');
+await page.fill('input[type="search"]', "カードサービス");
+await page.waitForSelector('[data-testid="link-badge"]:text-is("振替で集計外")');
+expect(true, "一覧で「振替で集計外」と表示される");
+
+// グラフ（006）
+await page.click('[data-page="charts"]');
+await page.waitForSelector('[data-testid="chart-trend"] svg path');
+await page.locator('[data-testid="chart-trend"] .hit').first().hover();
+await page.waitForSelector(".tooltip");
+const tip = await page.textContent(".tooltip");
+expect(
+  tip?.includes("2026年10月") && tip.includes("収入") && tip.includes("支出"),
+  `ツールチップに月の収入・支出（${tip}）`,
+);
+await page.click('[data-testid="chart-trend"] button:has-text("表で見る")');
+const tableText = await page.textContent('[data-testid="chart-trend"] table');
+expect(tableText?.includes("2026年11月"), "表で見ると月ごとの値が表示される");
+await shot("10-charts");
+
+// カテゴリの色とアイコン（007）
+await page.click('[data-page="categories"]');
+await page.click('.cat-group:has(> .cat .grow:text-is("食費")) > .cat [data-testid="style-button"]');
+await page.click('[data-testid="style-editor"] .emoji-grid button:text-is("🍞")');
+await page.fill('[data-testid="style-color"]', "#ec4647");
+await page.click('[data-testid="style-save"]');
+await page.waitForSelector('.cat-group:has(> .cat .grow:text-is("食費")) > .cat .swatch:has-text("🍞")');
+expect(true, "「食費」に色とアイコン 🍞 を設定");
+await shot("11-category-style");
+
+// ダッシュボード（007）: 月の値が月次集計と同じで、円グラフにカテゴリのアイコンが出る
+// グラフの 10 月の支出（月次集計と同じ値）と比べる
+const summaryExpense = /(¥[\d,]+)支出/.exec(tip ?? "")?.[1];
+await page.click('[data-page="dashboard"]');
+await page.selectOption('[data-testid="dashboard-month"]', "2026-10");
+await page.waitForFunction(
+  (v) => document.querySelector('[data-testid="dashboard-expense"]')?.textContent === v,
+  summaryExpense,
+);
+expect(true, `ダッシュボードの 10 月の支出がグラフ・月次集計と同じ（${summaryExpense}）`);
+await page.waitForSelector('[data-testid="pie-chart"] svg path.slice');
+const legend = await page.textContent(".pie-legend");
+expect(legend?.includes("🍞") && legend.includes("食費"), "円グラフの凡例にカテゴリのアイコンが出る");
+await page.locator('[data-testid="pie-chart"] path.slice').first().focus();
+const center = await page.textContent(".pie-center");
+expect(/¥[\d,]+/.test(center ?? "") && center?.includes("%"), `扇にフォーカスで金額と割合（${center}）`);
+await shot("12-dashboard");
+
+// 手入力（007）
+const now = new Date();
+const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+await page.selectOption('[data-testid="dashboard-month"]', thisMonth);
+await page.waitForSelector(`.totals[data-month="${thisMonth}"]`);
+const before = await page.textContent('[data-testid="dashboard-expense"]');
+const yenNum = (t) => Number((t ?? "").replace(/[^\d-]/g, ""));
+await page.fill('[data-testid="entry-amount"]', "1,234");
+await page.selectOption("#entry-category", { index: 1 });
+await page.fill('[data-testid="entry-from"]', "e2e財布");
+await page.fill('[data-testid="entry-store"]', "e2eテスト店");
+await page.click('[data-testid="entry-submit"]');
+await page.waitForSelector('[data-testid="entry-message"]:has-text("追加しました")');
+await page.waitForFunction(
+  (v) => document.querySelector('[data-testid="dashboard-expense"]')?.textContent !== v,
+  before,
+);
+const after = await page.textContent('[data-testid="dashboard-expense"]');
+expect(
+  yenNum(after) - yenNum(before) === 1234,
+  `手入力の 1,234 円が今月の支出に入る（${before} → ${after}）`,
+);
+await page.fill('[data-testid="entry-amount"]', "12.5");
+await page.click('[data-testid="entry-submit"]');
+await page.waitForSelector('[data-testid="entry-message"]:has-text("整数")');
+expect(true, "整数でない金額は追加しない");
+
+// 口座の残高と総資産（007）
+await page.click('[data-page="accounts"]');
+const row = page.locator('[data-testid="account-row"]:has-text("e2e財布")');
+await row.locator('button:has-text("残高を登録")').click();
+await row.locator('input[type="date"]').fill("2026-01-01");
+await row.locator('[data-testid="account-amount"]').fill("10000");
+await row.locator('button[type="submit"]').click();
+await page.waitForSelector(
+  '[data-testid="account-row"]:has-text("e2e財布") [data-testid="account-balance"]:text-is("¥8,766")',
+);
+expect(true, "基準 10,000 円から手入力の 1,234 円を引いた ¥8,766");
+await shot("13-accounts");
+await page.click('[data-page="dashboard"]');
+await page.waitForSelector('[data-testid="dashboard-assets"]:text-is("¥8,766")');
+expect(true, "ダッシュボードの総資産に ¥8,766");
+await shot("14-dashboard-assets");
+
+await page.goto(`${base.origin}/`);
+await browser.close();
+console.log("スモークテスト成功");
