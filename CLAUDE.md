@@ -74,3 +74,6 @@ apps/desktop               Tauri 2 + React。アダプターの組み立ては s
 
 - tauri-plugin-sql は接続プールのため、`TauriSqlDriver` で全 SQL を直列化している（並行書き込みで "database is locked" になる）。
 - dependency-cruiser は TypeScript 7.0 の API に未対応のため、TypeScript は 6 系に固定している。
+- アプリのアイコンは `apps/desktop/src-tauri/icons/source.svg` から `pnpm --filter @oiko/desktop tauri icon src-tauri/icons/source.svg`
+  で生成する（Android・iOS 用の出力は不要なので消す）。アイコンだけを変えても Rust の再ビルドが走らず exe に古いアイコンが
+  残るため、`tauri build` の前に `apps/desktop/src-tauri` で `cargo clean -p oiko --release` を実行する。
