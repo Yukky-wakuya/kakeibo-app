@@ -1,5 +1,4 @@
-import { ZaimCsvExporter } from "@oiko/adapter-zaim-csv";
-import type { Exporter, LedgerRepository } from "@oiko/core";
+import type { LedgerRepository } from "@oiko/core";
 import { SqliteLedgerRepository } from "@oiko/storage-sqlite";
 import { createContext, useContext } from "react";
 import { TauriSqlDriver } from "./platform/tauriSqlDriver";
@@ -7,7 +6,6 @@ import { TauriSqlDriver } from "./platform/tauriSqlDriver";
 /** アプリ全体で使うアダプターの組み立て（取込形式は importers.ts で利用者の定義から組み立てる） */
 export interface Services {
   repo: LedgerRepository;
-  exporters: Exporter[];
 }
 
 /** 通常は oiko.db。`?db=名前` を付けると別の DB を使う（自動テスト用に本番データを汚さないため） */
@@ -23,7 +21,7 @@ export function createServices(): Promise<Services> {
   instance ??= (async () => {
     const repo = new SqliteLedgerRepository(await TauriSqlDriver.open(databasePath()));
     await repo.migrate();
-    return { repo, exporters: [new ZaimCsvExporter()] };
+    return { repo };
   })();
   return instance;
 }

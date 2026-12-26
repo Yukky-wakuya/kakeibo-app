@@ -1,4 +1,3 @@
-import { ZaimCsvExporter } from "@oiko/adapter-zaim-csv";
 import { addManualTransaction, type ManualEntryInput, manualEntry } from "@oiko/core";
 import { describe, expect, it } from "vitest";
 import { importFixture, newRepo } from "./helpers";
@@ -54,15 +53,6 @@ describe("手入力（007 US2）", () => {
     await add(repo, pay("2026-12-20", 500, "財布"));
     await add(repo, pay("2026-12-20", 500, "財布"));
     expect(await repo.countTransactions({})).toBe(2);
-  });
-
-  it("Zaim 形式で書き出せる", async () => {
-    const { repo } = await newRepo();
-    await add(repo, { ...pay("2026-12-20", 1200, "財布"), store: "定食屋", memo: "昼" });
-    const out = new TextDecoder().decode(new ZaimCsvExporter().export(await repo.listTransactions({})));
-    expect(out.split(/\r?\n/)[1]).toBe(
-      "2026-12-20,payment,食費,-,財布,-,,昼,定食屋,JPY,0,1200,0,0,1200,常に集計に含める",
-    );
   });
 });
 

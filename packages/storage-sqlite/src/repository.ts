@@ -16,7 +16,6 @@ import type {
   NormalizedEntry,
   ReconcileRule,
   StoredDefinition,
-  SyncLink,
   TransactionFilter,
   TransactionPatch,
   TransferRule,
@@ -797,30 +796,6 @@ export class SqliteLedgerRepository implements LedgerRepository {
       }
     }
     return count;
-  }
-
-  // ---------- 外部サービスとの同期 ----------
-
-  async listSyncLinks(provider: string): Promise<SyncLink[]> {
-    const rows = await this.db.select<{
-      provider: string;
-      transaction_id: number | null;
-      remote_id: string;
-      synced_at: string;
-    }>("SELECT * FROM sync_links WHERE provider = ? ORDER BY synced_at, remote_id", [provider]);
-    return rows.map((r) => ({
-      provider: r.provider,
-      transactionId: r.transaction_id,
-      remoteId: r.remote_id,
-      syncedAt: r.synced_at,
-    }));
-  }
-
-  async addSyncLink(provider: string, transactionId: number | null, remoteId: string): Promise<void> {
-    await this.db.execute(
-      "INSERT OR REPLACE INTO sync_links (provider, transaction_id, remote_id, synced_at) VALUES (?, ?, ?, ?)",
-      [provider, transactionId, remoteId, new Date().toISOString()],
-    );
   }
 }
 

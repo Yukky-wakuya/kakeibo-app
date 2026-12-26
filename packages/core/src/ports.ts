@@ -15,7 +15,6 @@ import type {
   ParseResult,
   ReconcileRule,
   StoredDefinition,
-  SyncLink,
   TransactionFilter,
   TransactionPatch,
   TransferRule,
@@ -28,13 +27,6 @@ export interface Importer {
   /** ファイルの内容がこの形式かどうかを判定する */
   canParse(bytes: Uint8Array): boolean;
   parse(bytes: Uint8Array): Promise<ParseResult>;
-}
-
-/** 書き出し形式のアダプターが実装する。 */
-export interface Exporter {
-  readonly formatId: string;
-  readonly fileExtension: string;
-  export(rows: readonly LedgerRow[]): Uint8Array;
 }
 
 export interface NewCategory {
@@ -110,7 +102,4 @@ export interface LedgerRepository {
   deleteTransferRule(id: number): Promise<void>;
   /** まだ組に属していない取引にルールを適用し、振替にした件数を返す */
   applyTransferRules(): Promise<number>;
-
-  listSyncLinks(provider: string): Promise<SyncLink[]>;
-  addSyncLink(provider: string, transactionId: number | null, remoteId: string): Promise<void>;
 }
