@@ -1,6 +1,7 @@
 import type {
   Account,
   AccountBalance,
+  AccountUsage,
   Category,
   CategoryKind,
   ImportSummary,
@@ -15,7 +16,6 @@ import type {
   ParseResult,
   ReconcileRule,
   StoredDefinition,
-  SyncLink,
   TransactionFilter,
   TransactionPatch,
   TransferRule,
@@ -28,13 +28,6 @@ export interface Importer {
   /** ファイルの内容がこの形式かどうかを判定する */
   canParse(bytes: Uint8Array): boolean;
   parse(bytes: Uint8Array): Promise<ParseResult>;
-}
-
-/** 書き出し形式のアダプターが実装する。 */
-export interface Exporter {
-  readonly formatId: string;
-  readonly fileExtension: string;
-  export(rows: readonly LedgerRow[]): Uint8Array;
 }
 
 export interface NewCategory {
@@ -72,6 +65,11 @@ export interface LedgerRepository {
   listMonths(): Promise<string[]>;
 
   listAccounts(): Promise<Account[]>;
+  /** 名前は前後の空白を除く。空・同じ名前は失敗する */
+  createAccount(name: string): Promise<number>;
+  accountUsage(id: number): Promise<AccountUsage>;
+  /** 取引やルールで使われている場合は moveToId が必須（それらを移動先へ付け替える）。基準残高は消える */
+  deleteAccount(id: number, moveToId?: number): Promise<void>;
   /** すべての口座と、基準を登録した口座の現在残高 */
   listAccountBalances(): Promise<AccountBalance[]>;
   /** 口座の基準（asOf の日の終わりの残高）を登録・置き換える */
@@ -110,7 +108,4 @@ export interface LedgerRepository {
   deleteTransferRule(id: number): Promise<void>;
   /** まだ組に属していない取引にルールを適用し、振替にした件数を返す */
   applyTransferRules(): Promise<number>;
-
-  listSyncLinks(provider: string): Promise<SyncLink[]>;
-  addSyncLink(provider: string, transactionId: number | null, remoteId: string): Promise<void>;
 }

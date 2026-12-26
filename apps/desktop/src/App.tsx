@@ -7,14 +7,12 @@ import { AccountsView } from "./views/AccountsView";
 import { CategoriesView } from "./views/CategoriesView";
 import { ChartsView } from "./views/ChartsView";
 import { DashboardView } from "./views/DashboardView";
-import { ExportView } from "./views/ExportView";
 import { FormatsView } from "./views/FormatsView";
 import { ImportView } from "./views/ImportView";
 import { PairsView } from "./views/PairsView";
 import { ReconcileView } from "./views/ReconcileView";
 import { SummaryView } from "./views/SummaryView";
 import { TransactionsView } from "./views/TransactionsView";
-import { ZaimView } from "./views/ZaimView";
 
 const PAGES = [
   { id: "dashboard", label: "ダッシュボード", view: DashboardView },
@@ -27,8 +25,6 @@ const PAGES = [
   { id: "reconcile", label: "照合", view: ReconcileView },
   { id: "pairs", label: "重複・振替", view: PairsView },
   { id: "categories", label: "カテゴリ", view: CategoriesView },
-  { id: "export", label: "書き出し", view: ExportView },
-  { id: "zaim", label: "Zaim 連携", view: ZaimView },
 ] as const;
 
 type PageId = (typeof PAGES)[number]["id"];
