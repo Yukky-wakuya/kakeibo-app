@@ -1,6 +1,7 @@
 import type {
   Account,
   AccountBalance,
+  AccountUsage,
   AmountByKey,
   Category,
   CategoryUpdate,
@@ -404,6 +405,54 @@ export class SqliteLedgerRepository implements LedgerRepository {
 
   async listAccounts(): Promise<Account[]> {
     return this.db.select<Account>("SELECT id, name FROM accounts ORDER BY name");
+  }
+
+  async createAccount(input: string): Promise<number> {
+    const name = input.trim();
+    if (!name) throw new Error("口座名を入力してください");
+    const [dup] = await this.db.select<{ id: number }>("SELECT id FROM accounts WHERE name = ?", [name]);
+    if (dup) throw new Error(`口座「${name}」は既にあります`);
+    const r = await this.db.execute("INSERT INTO accounts (name) VALUES (?)", [name]);
+    if (r.lastInsertId !== undefined) return r.lastInsertId;
+    const [row] = await this.db.select<{ id: number }>("SELECT id FROM accounts WHERE name = ?", [name]);
+    return row?.id as number;
+  }
+
+  async accountUsage(id: number): Promise<AccountUsage> {
+    const [t] = await this.db.select<{ n: number }>(
+      "SELECT COUNT(*) AS n FROM transactions WHERE from_account_id = ? OR to_account_id = ?",
+      [id, id],
+    );
+    const [r] = await this.db.select<{ n: number }>(
+      `SELECT (SELECT COUNT(*) FROM reconcile_rules WHERE detail_account_id = ? OR charge_account_id = ?)
+            + (SELECT COUNT(*) FROM transfer_rules WHERE account_id = ?) AS n`,
+      [id, id, id],
+    );
+    return { transactions: t?.n ?? 0, rules: r?.n ?? 0 };
+  }
+
+  async deleteAccount(id: number, moveToId?: number): Promise<void> {
+    const usage = await this.accountUsage(id);
+    if (usage.transactions + usage.rules > 0) {
+      if (moveToId === undefined)
+        throw new Error("取引やルールで使われているため、移動先の口座を選んでください");
+      if (moveToId === id) throw new Error("削除する口座自身には移動できません");
+      const [target] = await this.db.select<{ id: number }>("SELECT id FROM accounts WHERE id = ?", [
+        moveToId,
+      ]);
+      if (!target) throw new Error("移動先の口座が見つかりません");
+      for (const [table, column] of [
+        ["transactions", "from_account_id"],
+        ["transactions", "to_account_id"],
+        ["reconcile_rules", "detail_account_id"],
+        ["reconcile_rules", "charge_account_id"],
+        ["transfer_rules", "account_id"],
+      ] as const) {
+        await this.db.execute(`UPDATE ${table} SET ${column} = ? WHERE ${column} = ?`, [moveToId, id]);
+      }
+    }
+    await this.db.execute("DELETE FROM account_balances WHERE account_id = ?", [id]);
+    await this.db.execute("DELETE FROM accounts WHERE id = ?", [id]);
   }
 
   async listAccountBalances(): Promise<AccountBalance[]> {
