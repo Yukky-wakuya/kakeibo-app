@@ -41,6 +41,3 @@ export const COL = {
 export const INCLUDE = "常に集計に含める";
 export const EXCLUDE = "集計に含めない";
 export const NONE = "-";
-
-/** Zaim の書き出しは、半角スペースを含む値も引用符で囲む */
-export const zaimExtraQuote = (field: string) => field.includes(" ");

@@ -1,8 +1,7 @@
-import { ZaimCsvExporter } from "@oiko/adapter-zaim-csv";
 import { linkOverlap, type NewReconcileRule, suggestOverlaps } from "@oiko/core";
 import { describe, expect, it } from "vitest";
 import type { SqliteLedgerRepository } from "../src/repository";
-import { fixtureBytes, importFixture, newRepo } from "./helpers";
+import { importFixture, newRepo } from "./helpers";
 
 async function setup() {
   const { repo } = await newRepo();
@@ -111,18 +110,15 @@ describe("重なりの照合（002）", () => {
     expect((await summary(repo, "2026-10")).expense).toBe(before.expense - 2139 - 2650);
   });
 
-  it("一覧に組の情報が付き、書き出しでは外れた側が「集計に含めない」になる", async () => {
+  it("一覧に組の情報が付き、外れた側は集計に数えない", async () => {
     const { repo, ruleA } = await setup();
     await confirmAll(repo, ruleA);
     const rows = await repo.listTransactions({ sort: "import-order" });
     const charge = rows.find((r) => r.date === "2026-10-13");
     expect(charge?.link).toMatchObject({ kind: "overlap", role: "charge", counted: false });
     expect(rows.find((r) => r.date === "2026-10-12")?.link).toMatchObject({ role: "detail", counted: true });
-    const out = new TextDecoder().decode(new ZaimCsvExporter().export(rows));
-    const original = new TextDecoder().decode(fixtureBytes("overlap.csv"));
-    const changed = out.split("\n").filter((line, i) => line !== original.split("\n")[i]);
-    expect(changed.map((l) => l.slice(0, 10)).sort()).toEqual(["2026-10-13", "2026-11-07", "2026-11-21"]);
-    expect(changed.every((l) => l.endsWith(",集計に含めない"))).toBe(true);
+    const excluded = rows.filter((r) => r.link?.counted === false).map((r) => r.date);
+    expect(excluded.sort()).toEqual(["2026-10-11", "2026-10-13", "2026-10-14", "2026-11-07", "2026-11-21"]);
   });
 
   it("ルールを削除しても組は残る", async () => {

@@ -64,6 +64,14 @@ export interface Category {
   icon: string | null;
 }
 
+/** 口座を使っているものの件数（削除の確認に使う） */
+export interface AccountUsage {
+  /** 支払元・入金先にしている取引 */
+  transactions: number;
+  /** 照合ルール・振替ルール */
+  rules: number;
+}
+
 /** 口座の残高。基準（asOf の日の終わりの残高 baseAmount）を登録した口座だけ balance を持つ */
 export interface AccountBalance {
   accountId: number;
@@ -227,13 +235,3 @@ export interface TransferRule {
 }
 
 export type NewTransferRule = Omit<TransferRule, "id">;
-
-// ---------- 外部サービスとの同期（005） ----------
-
-/** Oiko の取引と外部サービスの記録の対応 */
-export interface SyncLink {
-  provider: string;
-  transactionId: number | null;
-  remoteId: string;
-  syncedAt: string;
-}

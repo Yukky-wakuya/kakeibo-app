@@ -288,6 +288,31 @@ await page.waitForSelector('[data-testid="dashboard-assets"]:text-is("¥8,766")'
 expect(true, "ダッシュボードの総資産に ¥8,766");
 await shot("14-dashboard-assets");
 
+// 口座の追加と削除（008）
+await page.click('[data-page="accounts"]');
+for (const name of ["e2e新口座", "e2e空口座"]) {
+  await page.fill('[data-testid="account-new-name"]', name);
+  await page.click('[data-testid="account-add"]');
+  await page.waitForSelector(`[data-testid="account-row"]:has-text("${name}")`);
+}
+expect(true, "口座を追加すると一覧に出る");
+const empty = page.locator('[data-testid="account-row"]:has-text("e2e空口座")');
+await empty.locator('[data-testid="account-delete"]').click();
+await page.click('[data-testid="account-delete-confirm"]');
+await page.waitForSelector('[data-testid="account-row"]:has-text("e2e空口座")', { state: "detached" });
+expect(true, "取引のない口座はそのまま削除できる");
+await row.locator('[data-testid="account-delete"]').click();
+const box = await page.textContent('[data-testid="account-delete-box"]');
+expect(box?.includes("取引 1 件"), `使っている取引の件数が出る（${box?.trim()}）`);
+await page.selectOption('[data-testid="account-move-to"]', { label: "e2e新口座" });
+await page.click('[data-testid="account-delete-confirm"]');
+await page.waitForSelector('[data-testid="account-row"]:has-text("e2e財布")', { state: "detached" });
+await page.click('[data-page="transactions"]');
+await page.fill('input[type="search"]', "e2eテスト店");
+await page.waitForSelector('tr:has-text("e2eテスト店"):has-text("e2e新口座")');
+expect(true, "削除した口座の取引は移動先の口座に移る");
+await shot("15-accounts-delete");
+
 await page.goto(`${base.origin}/`);
 await browser.close();
 console.log("スモークテスト成功");
