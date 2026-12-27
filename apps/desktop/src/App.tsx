@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { errorMessage } from "./format";
 import { NavigateContext, restoreOrder } from "./navigation";
+import { reportDue } from "./report";
 import { RevisionContext } from "./revision";
 import { Sidebar } from "./Sidebar";
 import { createServices, isTestDatabase, type Services, ServicesContext } from "./services";
@@ -14,6 +15,7 @@ import { FormatsView } from "./views/FormatsView";
 import { ImportView } from "./views/ImportView";
 import { PairsView } from "./views/PairsView";
 import { ReconcileView } from "./views/ReconcileView";
+import { ReportView } from "./views/ReportView";
 import { SummaryView } from "./views/SummaryView";
 import { SyncView } from "./views/SyncView";
 import { TransactionsView } from "./views/TransactionsView";
@@ -31,6 +33,7 @@ const PAGES = [
   { id: "reconcile", label: "照合", view: ReconcileView },
   { id: "pairs", label: "重複・振替", view: PairsView },
   { id: "ai", label: "AI 分類", view: AiView },
+  { id: "report", label: "週間レポート", view: ReportView },
 ] as const;
 
 type PageId = (typeof PAGES)[number]["id"];
@@ -57,18 +60,29 @@ export function App() {
     })().catch((e: unknown) => setFatal(errorMessage(e)));
   }, []);
 
-  // 起動時と、起動したまま日付が変わったときに、その日の自動取得を行う
+  // 起動時と、起動したまま日付が変わったときに、その日の自動取得を行い、続けて週間レポートを送る
   useEffect(() => {
     if (!services || isTestDatabase()) return;
-    const check = () =>
-      void syncDue(services.repo).then(
-        (ran) => ran && bump(),
-        (e: unknown) => console.error(e),
-      );
-    check();
-    const timer = setInterval(check, 30 * 60_000);
+    const check = async () => {
+      for (const task of [syncDue, reportDue])
+        await task(services.repo).then(
+          (ran) => ran && bump(),
+          (e: unknown) => console.error(e),
+        );
+    };
+    void check();
+    const timer = setInterval(() => void check(), 30 * 60_000);
     return () => clearInterval(timer);
   }, [services, bump]);
+
+  // 手で取り込んだときも、その場で週間レポートを確かめる
+  useEffect(() => {
+    if (!services || revision === 0) return;
+    reportDue(services.repo).then(
+      (ran) => ran && bump(),
+      (e: unknown) => console.error(e),
+    );
+  }, [services, revision, bump]);
 
   if (fatal) return <div className="fatal">起動に失敗しました: {fatal}</div>;
   if (!services) return <div className="loading">読み込み中…</div>;

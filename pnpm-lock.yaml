@@ -215,6 +215,9 @@ importers:
       '@oiko/adapter-rakuten-web':
         specifier: workspace:*
         version: link:../../packages/adapter-rakuten-web
+      '@oiko/adapter-slack':
+        specifier: workspace:*
+        version: link:../../packages/adapter-slack
       '@oiko/adapter-zaim-csv':
         specifier: workspace:*
         version: link:../../packages/adapter-zaim-csv
@@ -275,6 +278,12 @@ importers:
         version: link:../csv-kit
 
   packages/adapter-rakuten-web: {}
+
+  packages/adapter-slack:
+    dependencies:
+      '@oiko/core':
+        specifier: workspace:*
+        version: link:../core
 
   packages/adapter-zaim-csv:
     dependencies:

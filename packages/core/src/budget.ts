@@ -1,13 +1,4 @@
-import type { AmountByKey, Category } from "./model";
-
-export interface BudgetStatus {
-  categoryId: number;
-  name: string;
-  budget: number;
-  spent: number;
-  /** 予算の残り。超えていればマイナス */
-  rest: number;
-}
+import type { AmountByKey, BudgetStatus, Category } from "./model";
 
 /** 予算のある大カテゴリごとの使用状況。spending は大カテゴリ別の支出（月次集計の expenseByCategory） */
 export function budgetStatus(

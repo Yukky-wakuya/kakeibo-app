@@ -149,13 +149,16 @@ export interface AmountByKey {
   amount: number;
 }
 
-export interface MonthlySummary {
-  month: string;
+export interface PeriodSummary {
   income: number;
   expense: number;
   balance: number;
   expenseByCategory: AmountByKey[];
   expenseBySubcategory: AmountByKey[];
+}
+
+export interface MonthlySummary extends PeriodSummary {
+  month: string;
 }
 
 export interface TransactionPatch {
@@ -269,4 +272,42 @@ export interface ClassifiableCategory {
   kind: CategoryKind;
   /** 「食費 / 食料品」の形 */
   label: string;
+}
+
+// ---------- 予算・週間レポート（011・012） ----------
+
+export interface BudgetStatus {
+  categoryId: number;
+  name: string;
+  budget: number;
+  spent: number;
+  /** 予算の残り。超えていればマイナス */
+  rest: number;
+}
+
+/** 両端を含む期間（YYYY-MM-DD） */
+export interface Period {
+  from: string;
+  to: string;
+}
+
+export interface WeeklyFacts extends Period {
+  /** 集計に入る収入・支出の件数 */
+  count: number;
+  income: number;
+  expense: number;
+  /** 7 日前の同じ長さの期間 */
+  previousIncome: number;
+  previousExpense: number;
+  categories: { name: string; amount: number; previous: number }[];
+  /** 期間の最終日を含む月の、最終日までの使用状況 */
+  budgets: BudgetStatus[];
+  largest: { date: string; store: string; amount: number }[];
+}
+
+/** 通知先に送る文章 */
+export interface Report {
+  title: string;
+  /** 空行で段落を区切った、書式なしの文章 */
+  body: string;
 }

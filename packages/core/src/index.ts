@@ -1,4 +1,4 @@
-export { type BudgetStatus, budgetStatus } from "./budget";
+export { budgetStatus } from "./budget";
 export {
   type ClassifyResult,
   classifiableCategories,
@@ -39,3 +39,11 @@ export {
   overlapPool,
   suggestOverlaps,
 } from "./reconcileService";
+export {
+  addDays,
+  dueWeek,
+  previousWeek,
+  weeklyFacts,
+  weeklyReport,
+  weekOf,
+} from "./report";

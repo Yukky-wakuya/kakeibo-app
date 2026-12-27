@@ -2,7 +2,7 @@
 
 const SERVICE: &str = "com.oiko.app";
 /// 読み書きを許す名前（任意の資格情報には触れない）
-const KEYS: &[&str] = &["claude", "rakuten-bank", "rakuten-card"];
+const KEYS: &[&str] = &["claude", "rakuten-bank", "rakuten-card", "slack"];
 
 fn entry(key: &str) -> Result<keyring::Entry, String> {
     if !KEYS.contains(&key) {

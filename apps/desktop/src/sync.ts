@@ -1,7 +1,7 @@
 import { Pilot, SITES, type Site, type SiteId } from "@oiko/adapter-rakuten-web";
 import type { LedgerRepository } from "@oiko/core";
 import { useSyncExternalStore } from "react";
-import { errorMessage } from "./format";
+import { errorMessage, localDate } from "./format";
 import { importAndClassify } from "./importFlow";
 import { hasSecret } from "./platform/secrets";
 import { onDownload, syncWindow } from "./platform/syncWindow";
@@ -22,9 +22,6 @@ export const syncKey = {
 };
 const CARD_RULE = "sync.cardRuleCreated";
 
-const localDate = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-
 // ---------- 実行中の状態（画面に見せる） ----------
 
 interface Running {
@@ -41,6 +38,7 @@ const subscribe = (l: () => void) => {
   listeners.add(l);
   return () => void listeners.delete(l);
 };
+export const isSyncing = () => running !== null;
 export const useSyncRunning = () => useSyncExternalStore(subscribe, () => running);
 
 // ---------- 実行 ----------

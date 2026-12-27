@@ -381,6 +381,21 @@ expect(
   "キーボードでも動かせて、並びは開き直しても残る",
 );
 
+// 週間レポート（012）: 画面と本文だけ確かめる（テスト用の DB では AI にも Slack にも接続しない）
+await page.click('[data-page="report"]');
+await page.fill("#slack-url", "https://example.com/services/T0/B0/x");
+await page.press("#slack-url", "Enter");
+await page.waitForSelector('[data-testid="report-message"]:has-text("hooks.slack.com")');
+expect(true, "Slack の Webhook 以外の URL は登録できない");
+await page.click('[data-testid="report-this-week"]');
+await page.waitForSelector('[data-testid="report-draft"]');
+const draftText = await page.textContent('[data-testid="report-draft"]');
+expect(
+  draftText?.includes("支出 ¥1,234") && draftText.includes("¥234 超過") && draftText.includes("e2eテスト店"),
+  "今週のレポートに支出・予算の超過・大きな支出が出る",
+);
+await shot("20-report");
+
 await page.goto(`${base.origin}/`);
 await browser.close();
 console.log("スモークテスト成功");

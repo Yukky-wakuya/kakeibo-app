@@ -17,6 +17,7 @@ import type {
   NewReconcileRule,
   NewTransferRule,
   NormalizedEntry,
+  PeriodSummary,
   ReconcileRule,
   StoredDefinition,
   TransactionFilter,
@@ -24,7 +25,7 @@ import type {
   TransferRule,
   UnclassifiedStore,
 } from "@oiko/core";
-import { storeKey } from "@oiko/core";
+import { MANUAL_SOURCE_KIND, storeKey } from "@oiko/core";
 import type { SqlDriver, SqlValue } from "./driver";
 import { MIGRATIONS } from "./migrations";
 
@@ -374,28 +375,40 @@ export class SqliteLedgerRepository implements LedgerRepository {
     return rows.map((r) => r.m);
   }
 
+  async lastImportAt(): Promise<string | null> {
+    const [row] = await this.db.select<{ at: string | null }>(
+      `SELECT MAX(b.imported_at) AS at FROM import_batches b JOIN sources s ON s.id = b.source_id
+       WHERE b.new_count > 0 AND s.kind <> ?`,
+      [MANUAL_SOURCE_KIND],
+    );
+    return row?.at ?? null;
+  }
+
   async monthlySummary(month: string): Promise<MonthlySummary> {
+    return { month, ...(await this.periodSummary(`${month}-01`, `${month}-31`)) };
+  }
+
+  async periodSummary(from: string, to: string): Promise<PeriodSummary> {
     const base = `FROM transactions t
       LEFT JOIN categories c ON c.id = t.category_id
       LEFT JOIN categories pc ON pc.id = c.parent_id
-      WHERE t.include_in_totals = 1 AND ${NOT_SUPPRESSED} AND substr(t.date, 1, 7) = ?`;
+      WHERE t.include_in_totals = 1 AND ${NOT_SUPPRESSED} AND t.date BETWEEN ? AND ?`;
     const [totals] = await this.db.select<{ income: number | null; expense: number | null }>(
       `SELECT SUM(CASE WHEN t.kind = 'income' THEN t.amount END) AS income,
               SUM(CASE WHEN t.kind = 'payment' THEN t.amount END) AS expense ${base}`,
-      [month],
+      [from, to],
     );
     const group = async (idExpr: string, nameExpr: string): Promise<AmountByKey[]> => {
       const rows = await this.db.select<{ id: number | null; name: string | null; amount: number }>(
         `SELECT ${idExpr} AS id, ${nameExpr} AS name, SUM(t.amount) AS amount ${base} AND t.kind = 'payment'
          GROUP BY ${idExpr} ORDER BY amount DESC`,
-        [month],
+        [from, to],
       );
       return rows.map((r) => ({ id: r.id, key: r.name ?? "未設定", amount: r.amount }));
     };
     const income = totals?.income ?? 0;
     const expense = totals?.expense ?? 0;
     return {
-      month,
       income,
       expense,
       balance: income - expense,
