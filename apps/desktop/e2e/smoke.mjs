@@ -321,6 +321,15 @@ await page.waitForSelector('tr:has-text("e2eテスト店"):has-text("e2e新口�
 expect(true, "削除した口座の取引は移動先の口座に移る");
 await shot("15-accounts-delete");
 
+// 自動取得（010）: 画面だけ確かめる（外部のサイトには接続しない）
+await page.click('[data-page="sync"]');
+await page.waitForSelector('[data-testid="sync-rakuten-bank"]');
+expect(
+  (await page.locator('[data-testid="sync-rakuten-card"] button:has-text("画面を開いて取得")').count()) === 1,
+  "自動取得の画面に楽天銀行・楽天カードが出る",
+);
+await shot("16-sync");
+
 await page.goto(`${base.origin}/`);
 await browser.close();
 console.log("スモークテスト成功");

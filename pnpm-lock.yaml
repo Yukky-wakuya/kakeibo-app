@@ -212,6 +212,9 @@ importers:
       '@oiko/adapter-mapped-csv':
         specifier: workspace:*
         version: link:../../packages/adapter-mapped-csv
+      '@oiko/adapter-rakuten-web':
+        specifier: workspace:*
+        version: link:../../packages/adapter-rakuten-web
       '@oiko/adapter-zaim-csv':
         specifier: workspace:*
         version: link:../../packages/adapter-zaim-csv
@@ -270,6 +273,8 @@ importers:
       '@oiko/csv-kit':
         specifier: workspace:*
         version: link:../csv-kit
+
+  packages/adapter-rakuten-web: {}
 
   packages/adapter-zaim-csv:
     dependencies:
