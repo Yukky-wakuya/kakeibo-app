@@ -13,6 +13,7 @@
   "dependencies": {
     "@oiko/adapter-claude": "workspace:*",
     "@oiko/adapter-mapped-csv": "workspace:*",
+    "@oiko/adapter-rakuten-web": "workspace:*",
     "@oiko/adapter-zaim-csv": "workspace:*",
     "@oiko/core": "workspace:*",
     "@oiko/storage-sqlite": "workspace:*",
