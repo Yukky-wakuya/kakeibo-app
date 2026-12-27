@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { errorMessage } from "./format";
-import { NavigateContext } from "./navigation";
+import { NavigateContext, restoreOrder } from "./navigation";
 import { RevisionContext } from "./revision";
+import { Sidebar } from "./Sidebar";
 import { createServices, isTestDatabase, type Services, ServicesContext } from "./services";
 import { syncDue } from "./sync";
 import { AccountsView } from "./views/AccountsView";
@@ -21,6 +22,7 @@ const PAGES = [
   { id: "dashboard", label: "ダッシュボード", view: DashboardView },
   { id: "transactions", label: "取引一覧", view: TransactionsView },
   { id: "summary", label: "月次集計", view: SummaryView },
+  { id: "categories", label: "カテゴリ", view: CategoriesView },
   { id: "charts", label: "グラフ", view: ChartsView },
   { id: "accounts", label: "口座", view: AccountsView },
   { id: "import", label: "取り込み", view: ImportView },
@@ -28,16 +30,18 @@ const PAGES = [
   { id: "formats", label: "取込形式", view: FormatsView },
   { id: "reconcile", label: "照合", view: ReconcileView },
   { id: "pairs", label: "重複・振替", view: PairsView },
-  { id: "categories", label: "カテゴリ", view: CategoriesView },
   { id: "ai", label: "AI 分類", view: AiView },
 ] as const;
 
 type PageId = (typeof PAGES)[number]["id"];
+const PAGE_IDS = PAGES.map((p) => p.id);
+const NAV_ORDER = "nav.order";
 
 export function App() {
   const [services, setServices] = useState<Services | null>(null);
   const [fatal, setFatal] = useState<string | null>(null);
   const [page, setPage] = useState<PageId>("dashboard");
+  const [order, setOrder] = useState<PageId[]>(PAGE_IDS);
   const [revision, setRevision] = useState(0);
   const bump = useCallback(() => setRevision((r) => r + 1), []);
   const revisionValue = useMemo(() => ({ revision, bump }), [revision, bump]);
@@ -46,7 +50,11 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    createServices().then(setServices, (e: unknown) => setFatal(errorMessage(e)));
+    (async () => {
+      const s = await createServices();
+      setOrder(restoreOrder(await s.repo.getSetting(NAV_ORDER), PAGE_IDS));
+      setServices(s);
+    })().catch((e: unknown) => setFatal(errorMessage(e)));
   }, []);
 
   // 起動時と、起動したまま日付が変わったときに、その日の自動取得を行う
@@ -71,22 +79,17 @@ export function App() {
       <RevisionContext.Provider value={revisionValue}>
         <NavigateContext.Provider value={navigate}>
           <div className="layout">
-            <nav className="sidebar">
-              <div className="brand">
-                Oiko<span>家計簿</span>
-              </div>
-              {PAGES.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  className={p.id === page ? "nav active" : "nav"}
-                  onClick={() => setPage(p.id)}
-                  data-page={p.id}
-                >
-                  {p.label}
-                </button>
-              ))}
-            </nav>
+            <Sidebar
+              items={order.map((id) => ({ id, label: PAGES.find((p) => p.id === id)?.label ?? id }))}
+              current={page}
+              onSelect={setPage}
+              onReorder={(next) => {
+                setOrder(next);
+                void services.repo
+                  .setSetting(NAV_ORDER, JSON.stringify(next))
+                  .catch((e: unknown) => console.error(e));
+              }}
+            />
             <main className="content">
               <Current />
             </main>

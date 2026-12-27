@@ -1,11 +1,12 @@
-import { addManualTransaction, type Category, type ManualEntryInput } from "@oiko/core";
+import { addManualTransaction, budgetStatus, type Category, type ManualEntryInput } from "@oiko/core";
 import { useEffect, useMemo, useState } from "react";
 import { categoryStyles, NEUTRAL } from "../categoryStyle";
-import { errorMessage, yen } from "../format";
+import { errorMessage, parseAmount, yen } from "../format";
 import { useNavigate } from "../navigation";
 import { useRevision } from "../revision";
 import { useServices } from "../services";
 import { useData } from "../useData";
+import { BudgetList } from "./BudgetList";
 import { PieChart, type PieItem } from "./PieChart";
 import { CategorySelect } from "./TransactionsView";
 
@@ -24,14 +25,6 @@ const KIND_TABS = [
   { kind: "income", label: "収入" },
   { kind: "transfer", label: "振替" },
 ] as const;
-
-/** 入力された金額（カンマ・全角数字・¥ を許す）を整数にする。整数でなければ NaN */
-function parseAmount(text: string): number {
-  const s = text
-    .replace(/[０-９－]/g, (c) => (c === "－" ? "-" : String.fromCharCode(c.charCodeAt(0) - 0xfee0)))
-    .replace(/[,，¥￥\s円]/g, "");
-  return /^-?\d+$/.test(s) ? Number(s) : Number.NaN;
-}
 
 function ManualEntryForm({ categories, accounts }: { categories: Category[]; accounts: string[] }) {
   const { repo } = useServices();
@@ -222,6 +215,8 @@ export function DashboardView() {
   const registered = balances.filter((b) => b.balance !== null);
   const assets = registered.reduce((a, b) => a + (b.balance ?? 0), 0);
 
+  const budgets = budgetStatus(categories, s?.expenseByCategory ?? []);
+
   const pieItems: PieItem[] = useMemo(() => {
     const style = categoryStyles(categories);
     const sorted = [...(s?.expenseByCategory ?? [])].sort((a, b) => b.amount - a.amount);
@@ -282,6 +277,20 @@ export function DashboardView() {
             <p className="muted">支出はありません。</p>
           ) : (
             <PieChart items={pieItems} title={`${fullMonth(month)}のカテゴリ別の支出`} />
+          )}
+        </div>
+
+        <div className="card">
+          <div className="toolbar">
+            <h2 className="grow">{fullMonth(month)}の予算</h2>
+            <button type="button" className="link" onClick={() => navigate("categories")}>
+              予算を決める
+            </button>
+          </div>
+          {budgets.length === 0 ? (
+            <p className="muted">「カテゴリ」で月の予算を決めると、ここに使った額と残りが表示されます。</p>
+          ) : (
+            <BudgetList items={budgets} />
           )}
         </div>
 

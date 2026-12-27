@@ -57,6 +57,8 @@ export interface CategoryUpdate {
   color?: string | null;
   /** 絵文字。null で既定のアイコンに戻す（大カテゴリのみ） */
   icon?: string | null;
+  /** 月の予算（1 円以上の整数）。null で予算なし（支出の大カテゴリのみ） */
+  budget?: number | null;
 }
 
 /** 帳簿の保存先アダプターが実装する。 */

@@ -515,8 +515,9 @@ export class SqliteLedgerRepository implements LedgerRepository {
       hidden: number;
       color: string | null;
       icon: string | null;
+      budget: number | null;
     }>(
-      "SELECT id, kind, parent_id, name, sort_order, hidden, color, icon FROM categories ORDER BY sort_order, id",
+      "SELECT id, kind, parent_id, name, sort_order, hidden, color, icon, budget FROM categories ORDER BY sort_order, id",
     );
     return rows.map((r) => ({
       id: r.id,
@@ -527,6 +528,7 @@ export class SqliteLedgerRepository implements LedgerRepository {
       hidden: r.hidden === 1,
       color: r.color,
       icon: r.icon,
+      budget: r.budget,
     }));
   }
 
@@ -580,6 +582,19 @@ export class SqliteLedgerRepository implements LedgerRepository {
       );
       if (!cat) throw new Error("カテゴリが見つかりません");
       if (cat.parent_id !== null) throw new Error("色とアイコンは大カテゴリにだけ設定できます");
+    }
+    if (update.budget !== undefined) {
+      if (update.budget !== null) {
+        if (!Number.isSafeInteger(update.budget) || update.budget < 1)
+          throw new Error("予算は 1 円以上の整数で入力してください");
+        const [cat] = await this.db.select<{ kind: string; parent_id: number | null }>(
+          "SELECT kind, parent_id FROM categories WHERE id = ?",
+          [id],
+        );
+        if (cat?.kind !== "expense" || cat.parent_id !== null)
+          throw new Error("予算は支出の大カテゴリにだけ設定できます");
+      }
+      await this.db.execute("UPDATE categories SET budget = ? WHERE id = ?", [update.budget, id]);
     }
     if (update.color !== undefined) {
       const color = update.color === null ? null : update.color.trim().toLowerCase();

@@ -62,6 +62,8 @@ export interface Category {
   color: string | null;
   /** 絵文字のアイコン。null なら既定のアイコン */
   icon: string | null;
+  /** 月の予算（円）。支出の大カテゴリだけが持つ。null なら予算なし */
+  budget: number | null;
 }
 
 /** 口座を使っているものの件数（削除の確認に使う） */
