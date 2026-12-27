@@ -12,7 +12,8 @@ pnpm dev        # アプリ起動（tauri dev）
 pnpm --filter @oiko/desktop e2e   # 起動中のアプリに CDP 接続するスモークテスト（下記参照）
 ```
 
-変更を終えたら `pnpm check` と `pnpm test` が通ることを必ず確認する。
+変更を終えたら `pnpm check` と `pnpm test` が通ることを必ず確認する。Rust を変えたときは `apps/desktop/src-tauri` で
+`cargo fmt --check`・`cargo clippy --all-targets -- -D warnings`・`cargo test` も通す（CI でも検査する）。
 
 ## 構成と依存方向
 
@@ -24,9 +25,25 @@ packages/adapter-mapped-csv 定義（JSON）で銀行・カードの CSV を読�
 packages/adapter-claude    CategoryClassifier・ReportWriter の Claude API 実装（公式 SDK）
 packages/adapter-slack     Notifier の Slack 実装（Incoming Webhook）
 packages/adapter-rakuten-web 楽天のサイトの自動操作で「次に何をするか」を決める純粋関数（Pilot）
-packages/storage-sqlite    LedgerRepository の SQLite 実装（SqlDriver 経由）
+packages/storage-sqlite    LedgerRepository の SQLite 実装（SqlDriver 経由）。分野ごとに 1 ファイル（下記）
 apps/desktop               Tauri 2 + React。アダプターの組み立ては src/services.ts のみ
 ```
+
+画面側（`apps/desktop/src`）の置き場所:
+
+```
+views/       左の一覧から開く画面。1 画面 1 ファイル（大きくなったら views/reconcile のようにフォルダにする）
+components/  複数の画面で使う部品、または画面から切り出した部品
+flows/       画面をまたぐ処理（取り込み → 分類、自動取得、週間レポート）
+hooks/       useData（読み込み）・useAction（操作）・revision（変更の通知）
+platform/    Tauri の呼び出し（DB・資格情報・専用の窓）
+styles/      CSS。index.css の順に読み込む
+```
+
+- 保存層は `imports` / `transactions` / `accounts` / `categories` / `categoryRules` / `links` / `settings` に分かれ、
+  `createLedgerRepository(db)` が 1 つにまとめる。ポート（`core/src/ports.ts`）も同じ区切りで、メソッドは対応する側に足す。
+- 画面からの操作は必ず `useAction` の `run` を通し、結果を `<Feedback>` に渡す（失敗を黙って捨てない・画面の更新を忘れない）。
+- 金額の文字の解釈は `parseYen`（空は `null`、不正は `NaN`）、日付の計算は `core/src/dates.ts` を使い、画面で書き直さない。
 
 - 依存は `apps → adapters/storage → core`、`adapter-zaim-csv → csv-kit` のみ。dependency-cruiser が CI で検査する。
 - 新しい取込元（銀行・カード CSV、API）は `Importer` を実装する新パッケージとして追加し、`services.ts` に登録する。
@@ -39,8 +56,9 @@ apps/desktop               Tauri 2 + React。アダプターの組み立ては s
   「集計に入るか」は `isCounted(row)` で判定する。
 - **重複・振替（004）**: 同じ組の仕組みに `duplicate`（first / second）と `transfer`（out / in、集計に使う役割は
   `none`）を追加。探索は `packages/core/src/pairing.ts`。片側だけの振替は振替ルールが作る 1 件の組（`link_sources`）。
-- **書き出し・Zaim API（005）は 008 で削除した**。`sync_links` テーブルは残るが使わない。Rust 側は SQL・自動起動プラグインの登録、
-  資格情報ストア（`secrets.rs`）、楽天を開く専用の窓（`sync/`）だけを受け持つ。
+- **書き出し・Zaim API（005）は 008 で削除した**。`sync_links` テーブルは残るが使わない。Rust 側は SQL・自動起動・二重起動の防止
+  （リリース版だけ）のプラグイン登録、資格情報ストア（`secrets.rs`）、Slack への送信（`slack.rs`）、楽天を開く専用の窓（`sync/`）
+  だけを受け持つ。
 - **ダッシュボード（007）**: 起動時の画面。手入力は core の `addManualTransaction` が取込元 `manual` の生明細として
   `importEntries` に渡す（`raw_entries` の不変性を保つ）。口座の残高は `account_balances` の基準 + 基準日より後の取引
   （入金先 +、支払元 −、重複の組の集計外の側は除く）。カテゴリの色・アイコンは大カテゴリに保存し、既定値は
@@ -65,11 +83,15 @@ apps/desktop               Tauri 2 + React。アダプターの組み立ては s
   数字はコードが書き、AI はコメントだけを書く。Slack への POST は Rust（`slack.rs`）が行い、Webhook の URL は画面側へ渡さない。
   通知先を増やすときは `Notifier` を実装したパッケージを足す。
 
+- **整理（013）**: `raw_entries` だけあって取引のない明細（取り込みの中断）は、再取り込みのときに取引を作り直す。
+  `LedgerRow.categoryKind` は取引の種類で決まり、未分類でも入る。振替ルールは半角カナ・長音の表記ゆれをそろえて比べる（`looseKey`）。
+
 ## 規約
 
 - 金額は整数円。浮動小数点で計算しない。マイナス・0 円の明細を捨てない。
 - `raw_entries` は不変。利用者の編集は `transactions` にだけ反映する。
 - スキーマ変更は `packages/storage-sqlite/src/migrations.ts` に新しい要素を追加する（既存要素は書き換えない）。
+  1 つの要素は `SqlDriver.transaction` でまとめて適用し、途中で失敗したら全部取り消す。
 - テストを先に書く。取込アダプターは `fixtures/` のゴールデンテストを持つ。
 - 実在の明細・氏名・口座番号をコミットしない。実データは `private/`（git 管理外）に置けば
   ローカルでのみ往復テストが追加で走る。
