@@ -235,3 +235,36 @@ export interface TransferRule {
 }
 
 export type NewTransferRule = Omit<TransferRule, "id">;
+
+// ---------- 分類ルール（009） ----------
+
+/** お店を分類できる取引の種類 */
+export type ClassifiableKind = "payment" | "income";
+
+/** 「お店 → カテゴリ」の固定の分類 */
+export interface CategoryRule {
+  storeKey: string;
+  /** 表示用のお店の名前 */
+  store: string;
+  kind: ClassifiableKind;
+  /** null なら AI が判断できなかったお店（もう一度は聞かない） */
+  categoryId: number | null;
+  origin: "user" | "ai";
+}
+
+export type AiCategoryRule = Omit<CategoryRule, "origin">;
+
+/** カテゴリも分類ルールもないお店 */
+export interface UnclassifiedStore {
+  storeKey: string;
+  store: string;
+  kind: ClassifiableKind;
+}
+
+/** 分類先として AI に見せるカテゴリ */
+export interface ClassifiableCategory {
+  id: number;
+  kind: CategoryKind;
+  /** 「食費 / 食料品」の形 */
+  label: string;
+}

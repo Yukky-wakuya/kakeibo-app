@@ -1128,3 +1128,20 @@ tr.sum td {
 .pie .slice.whole {
   stroke: none;
 }
+
+.settings {
+  margin-bottom: 16px;
+}
+
+.setting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.setting input[type="password"],
+.setting input[type="text"] {
+  min-width: 240px;
+}

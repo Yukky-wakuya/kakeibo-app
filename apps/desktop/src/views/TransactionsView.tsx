@@ -50,7 +50,7 @@ function Row({
   row: LedgerRow;
   categories: Category[];
   style: (categoryId: number | null) => CategoryStyle;
-  onChanged: () => void;
+  onChanged: (note?: string) => void;
 }) {
   const { repo } = useServices();
   const [err, setErr] = useState<string | null>(null);
@@ -58,6 +58,16 @@ function Row({
     try {
       await repo.updateTransaction(row.id, p);
       onChanged();
+    } catch (e) {
+      setErr(errorMessage(e));
+    }
+  };
+  const assign = async (id: number | null) => {
+    try {
+      const others = await repo.assignCategory(row.id, id);
+      onChanged(
+        others > 0 ? `同じお店「${row.store}」の取引 ${others} 件も同じカテゴリにしました` : undefined,
+      );
     } catch (e) {
       setErr(errorMessage(e));
     }
@@ -83,7 +93,7 @@ function Row({
               categories={categories}
               kind={row.categoryKind}
               value={row.categoryId}
-              onChange={(id) => void patch({ categoryId: id })}
+              onChange={(id) => void assign(id)}
             />
           </div>
         ) : (
@@ -125,6 +135,7 @@ export function TransactionsView() {
   const [categoryId, setCategoryId] = useState<number | null>(null);
   const [keyword, setKeyword] = useState("");
   const [page, setPage] = useState(0);
+  const [note, setNote] = useState<string | null>(null);
 
   const filter = useMemo<TransactionFilter>(() => {
     const f: TransactionFilter = {};
@@ -195,6 +206,7 @@ export function TransactionsView() {
           {total} 件
         </span>
       </div>
+      {note && <p className="notice">{note}</p>}
       {rows.error && <p className="error">{rows.error}</p>}
       {total === 0 && rows.data ? (
         <p className="empty">取引がありません。「取り込み」から Zaim の CSV を読み込んでください。</p>
@@ -214,7 +226,16 @@ export function TransactionsView() {
           </thead>
           <tbody>
             {rows.data?.items.map((r) => (
-              <Row key={r.id} row={r} categories={categories} style={style} onChanged={bump} />
+              <Row
+                key={r.id}
+                row={r}
+                categories={categories}
+                style={style}
+                onChanged={(n) => {
+                  setNote(n ?? null);
+                  bump();
+                }}
+              />
             ))}
           </tbody>
         </table>

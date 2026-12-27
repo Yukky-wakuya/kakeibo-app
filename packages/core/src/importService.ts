@@ -25,7 +25,10 @@ export async function importFile(
     entries,
     errorCount: errors.length,
   });
-  const categorized = summary.newCount > 0 ? await repo.fillCategoriesFromHistory(summary.batchId) : 0;
+  const categorized =
+    summary.newCount > 0
+      ? (await repo.applyCategoryRules()) + (await repo.fillCategoriesFromHistory(summary.batchId))
+      : 0;
   if (summary.newCount > 0) await repo.applyTransferRules();
   return { ...summary, errors, sourceLabel: importer.sourceLabel, categorized };
 }

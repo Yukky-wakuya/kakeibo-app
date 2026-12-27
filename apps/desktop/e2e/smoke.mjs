@@ -116,6 +116,14 @@ expect(
   "付け替えた取引が 11 月の「サブスク」に ¥3,610",
 );
 
+// 手で決めた分類が固定される（009）
+await page.click('[data-page="ai"]');
+await page.waitForSelector(
+  '[data-testid="rule-list"] tr:has-text("AI SERVICE"):has-text("サブスク"):has-text("あなた")',
+);
+expect(true, "手で付け替えたお店が分類ルールとして固定される");
+await shot("5b-ai");
+
 // 照合（002）: 通販の明細とカードの請求を結びつける
 await page.click('[data-page="import"]');
 await page.setInputFiles('[data-testid="import-input"]', overlapFixture);

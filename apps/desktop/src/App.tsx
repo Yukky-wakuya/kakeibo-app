@@ -4,6 +4,7 @@ import { NavigateContext } from "./navigation";
 import { RevisionContext } from "./revision";
 import { createServices, type Services, ServicesContext } from "./services";
 import { AccountsView } from "./views/AccountsView";
+import { AiView } from "./views/AiView";
 import { CategoriesView } from "./views/CategoriesView";
 import { ChartsView } from "./views/ChartsView";
 import { DashboardView } from "./views/DashboardView";
@@ -25,6 +26,7 @@ const PAGES = [
   { id: "reconcile", label: "照合", view: ReconcileView },
   { id: "pairs", label: "重複・振替", view: PairsView },
   { id: "categories", label: "カテゴリ", view: CategoriesView },
+  { id: "ai", label: "AI 分類", view: AiView },
 ] as const;
 
 type PageId = (typeof PAGES)[number]["id"];

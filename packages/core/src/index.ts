@@ -1,3 +1,10 @@
+export {
+  type ClassifyResult,
+  classifiableCategories,
+  classifyUnknown,
+  isPersonalTransfer,
+  storeKey,
+} from "./classify";
 export { assignOccurrences, computeContentKey } from "./identity";
 export { importFile, UnsupportedFormatError } from "./importService";
 export {
