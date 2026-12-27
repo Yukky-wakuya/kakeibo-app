@@ -1,10 +1,10 @@
 import { Pilot, SITES, type Site, type SiteId } from "@oiko/adapter-rakuten-web";
 import type { LedgerRepository } from "@oiko/core";
 import { useSyncExternalStore } from "react";
-import { errorMessage, localDate } from "./format";
+import { errorMessage, localDate } from "../format";
+import { hasSecret } from "../platform/secrets";
+import { onDownload, syncWindow } from "../platform/syncWindow";
 import { importAndClassify } from "./importFlow";
-import { hasSecret } from "./platform/secrets";
-import { onDownload, syncWindow } from "./platform/syncWindow";
 
 const TICK = 1_500;
 /** 画面を開いた実行で、利用者の操作を待つ上限 */
@@ -38,7 +38,9 @@ const subscribe = (l: () => void) => {
   listeners.add(l);
   return () => void listeners.delete(l);
 };
-export const isSyncing = () => running !== null;
+/** 複数のサイトを順に取得している（サイトの合間も含む） */
+let syncingAll = false;
+export const isSyncing = () => syncingAll || running !== null;
 export const useSyncRunning = () => useSyncExternalStore(subscribe, () => running);
 
 // ---------- 実行 ----------
@@ -132,15 +134,21 @@ export async function syncSite(repo: LedgerRepository, id: SiteId, manual: boole
 
 /** 自動取得が有効で、今日まだ試していないサイトを順に取得する */
 export async function syncDue(repo: LedgerRepository): Promise<boolean> {
+  if (isSyncing()) return false;
+  syncingAll = true;
   let ran = false;
-  for (const { id } of SITES) {
-    if (running) break;
-    if ((await repo.getSetting(syncKey.auto(id))) !== "on") continue;
-    if (await repo.getSetting(syncKey.blocked(id))) continue;
-    if ((await repo.getSetting(syncKey.lastAttempt(id))) === localDate()) continue;
-    if (!(await hasSecret(id))) continue;
-    await syncSite(repo, id, false);
-    ran = true;
+  try {
+    for (const { id } of SITES) {
+      if (running) break;
+      if ((await repo.getSetting(syncKey.auto(id))) !== "on") continue;
+      if (await repo.getSetting(syncKey.blocked(id))) continue;
+      if ((await repo.getSetting(syncKey.lastAttempt(id))) === localDate()) continue;
+      if (!(await hasSecret(id))) continue;
+      await syncSite(repo, id, false);
+      ran = true;
+    }
+  } finally {
+    syncingAll = false;
   }
   return ran;
 }

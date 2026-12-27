@@ -1,5 +1,5 @@
 import type { LedgerRepository } from "@oiko/core";
-import { SqliteLedgerRepository } from "@oiko/storage-sqlite";
+import { createLedgerRepository } from "@oiko/storage-sqlite";
 import { createContext, useContext } from "react";
 import { TauriSqlDriver } from "./platform/tauriSqlDriver";
 
@@ -22,7 +22,7 @@ let instance: Promise<Services> | null = null;
 /** 1 度だけ組み立てる（React StrictMode で effect が 2 回走ってもマイグレーションを重ねて実行しない） */
 export function createServices(): Promise<Services> {
   instance ??= (async () => {
-    const repo = new SqliteLedgerRepository(await TauriSqlDriver.open(databasePath()));
+    const repo = createLedgerRepository(await TauriSqlDriver.open(databasePath()));
     await repo.migrate();
     return { repo };
   })();

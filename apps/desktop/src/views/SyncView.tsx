@@ -1,20 +1,23 @@
 import { SITES, type Site } from "@oiko/adapter-rakuten-web";
 import { invoke } from "@tauri-apps/api/core";
 import { useState } from "react";
+import { Feedback } from "../components/Feedback";
+import { syncKey, syncSite, useSyncRunning } from "../flows/sync";
 import { errorMessage } from "../format";
+import { useRevision } from "../hooks/revision";
+import { useAction } from "../hooks/useAction";
+import { useData } from "../hooks/useData";
 import { deleteSecret, hasSecret, setSecret } from "../platform/secrets";
-import { useRevision } from "../revision";
 import { useServices } from "../services";
-import { syncKey, syncSite, useSyncRunning } from "../sync";
-import { useData } from "../useData";
 
 function SiteCard({ site }: { site: Site }) {
   const { repo } = useServices();
-  const { revision, bump } = useRevision();
+  const { revision } = useRevision();
+  const { result, run: act } = useAction();
+  const run = (task: () => Promise<unknown>) => void act(task);
   const running = useSyncRunning();
   const [user, setUser] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const state = useData(
     async () => ({
       saved: await hasSecret(site.id),
@@ -25,14 +28,8 @@ function SiteCard({ site }: { site: Site }) {
     }),
     [revision, running === null],
   );
-  const run = (task: () => Promise<unknown>) => {
-    setError(null);
-    void task()
-      .catch((e: unknown) => setError(errorMessage(e)))
-      .then(bump);
-  };
   const s = state.data;
-  if (!s) return state.error ? <p className="error">{state.error}</p> : null;
+  if (!s) return <Feedback loadError={state.error} />;
   const mine = running?.id === site.id;
   return (
     <div className="card settings" data-testid={`sync-${site.id}`}>
@@ -94,7 +91,7 @@ function SiteCard({ site }: { site: Site }) {
         画面を開いて取得
       </button>
       {mine && <p className="notice">{running.message}</p>}
-      {error && <p className="error">{error}</p>}
+      <Feedback result={result} />
       {!mine && s.problem && (
         <p className="error">
           前回は取得できませんでした: {s.problem}

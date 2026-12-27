@@ -1,19 +1,18 @@
 import { CLAUDE_MODELS } from "@oiko/adapter-claude";
 import { useState } from "react";
-import { errorMessage } from "../format";
-import { AI_AUTO, AI_MODEL, aiSettings, classify } from "../importFlow";
+import { Feedback } from "../components/Feedback";
+import { AI_AUTO, AI_MODEL, aiSettings, classify } from "../flows/importFlow";
+import { useRevision } from "../hooks/revision";
+import { useAction } from "../hooks/useAction";
+import { useData } from "../hooks/useData";
 import { deleteSecret, hasSecret, setSecret } from "../platform/secrets";
-import { useRevision } from "../revision";
 import { useServices } from "../services";
-import { useData } from "../useData";
 
 export function AiView() {
   const { repo } = useServices();
-  const { revision, bump } = useRevision();
+  const { revision } = useRevision();
+  const { busy, result, run } = useAction();
   const [key, setKey] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
   const state = useData(
     async () => ({
@@ -25,19 +24,6 @@ export function AiView() {
     }),
     [revision],
   );
-
-  async function run(task: () => Promise<string | null>) {
-    setBusy(true);
-    setError(null);
-    setMessage(null);
-    try {
-      setMessage(await task());
-    } catch (e) {
-      setError(errorMessage(e));
-    }
-    setBusy(false);
-    bump();
-  }
 
   const s = state.data;
   const label = (id: number | null) => {
@@ -55,17 +41,7 @@ export function AiView() {
         に聞くのは、初めて見るお店だけです。
         分類のために送るのはお店の名前・支出か収入か・カテゴリ名だけで、金額・日付・口座は送りません。個人名を含むことがある振込の明細も送りません。
       </p>
-      {state.error && <p className="error">{state.error}</p>}
-      {error && (
-        <p className="error" data-testid="ai-error">
-          {error}
-        </p>
-      )}
-      {message && (
-        <p className="notice" data-testid="ai-message">
-          {message}
-        </p>
-      )}
+      <Feedback result={result} loadError={state.error} testId="ai-message" />
       {s && (
         <>
           <div className="card settings">
@@ -122,7 +98,6 @@ export function AiView() {
                   const v = e.target.value;
                   void run(async () => {
                     await repo.setSetting(AI_MODEL, v);
-                    return null;
                   });
                 }}
               >
@@ -141,7 +116,6 @@ export function AiView() {
                   const v = e.target.checked ? "on" : "off";
                   void run(async () => {
                     await repo.setSetting(AI_AUTO, v);
-                    return null;
                   });
                 }}
               />
@@ -196,7 +170,6 @@ export function AiView() {
                       onClick={() =>
                         void run(async () => {
                           await repo.deleteCategoryRule(r.storeKey, r.kind);
-                          return null;
                         })
                       }
                     >

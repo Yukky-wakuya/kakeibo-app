@@ -1,18 +1,9 @@
-import type { ManualEntryInput, NormalizedEntry } from "./model";
+import { isDate } from "./dates";
+import { categoryKindOf, type ManualEntryInput, type NormalizedEntry } from "./model";
 import type { LedgerRepository } from "./ports";
 
 export const MANUAL_SOURCE_KIND = "manual";
 export const MANUAL_SOURCE_LABEL = "手入力";
-
-const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
-
-function validDate(s: string): boolean {
-  const m = DATE.exec(s);
-  if (!m) return false;
-  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  const date = new Date(Date.UTC(y, mo - 1, d));
-  return date.getUTCFullYear() === y && date.getUTCMonth() === mo - 1 && date.getUTCDate() === d;
-}
 
 const clean = (s: string | null) => {
   const t = s?.trim() ?? "";
@@ -24,7 +15,7 @@ const clean = (s: string | null) => {
  * 生明細（payload）には入力した値をそのまま残す。
  */
 export function manualEntry(input: ManualEntryInput, id: string): NormalizedEntry {
-  if (!validDate(input.date)) throw new Error(`日付「${input.date}」を解釈できません`);
+  if (!isDate(input.date)) throw new Error(`日付「${input.date}」を解釈できません`);
   if (!Number.isSafeInteger(input.amount)) throw new Error("金額は整数（円）で入力してください");
   const from = clean(input.fromAccount);
   const to = clean(input.toAccount);
@@ -37,7 +28,7 @@ export function manualEntry(input: ManualEntryInput, id: string): NormalizedEntr
     if (from === to) throw new Error("振替には別の口座を選んでください");
   }
   if (subcategory && !category) throw new Error("内訳だけでなくカテゴリを選んでください");
-  const categoryKind = input.kind === "payment" ? "expense" : input.kind === "income" ? "income" : null;
+  const categoryKind = categoryKindOf(input.kind);
   const store = input.store.trim();
   const item = input.item.trim();
   const memo = input.memo.trim();

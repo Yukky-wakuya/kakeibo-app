@@ -1,20 +1,21 @@
 import { isSlackWebhook, SlackNotifier } from "@oiko/adapter-slack";
 import { previousWeek, weekOf } from "@oiko/core";
 import { useState } from "react";
-import { errorMessage, localDate } from "../format";
+import { Feedback } from "../components/Feedback";
+import { type Draft, draftReport, reportKey, type SentReport, sendReport } from "../flows/report";
+import { localDate } from "../format";
+import { useRevision } from "../hooks/revision";
+import { useAction } from "../hooks/useAction";
+import { useData } from "../hooks/useData";
 import { deleteSecret, hasSecret, setSecret, slackPost } from "../platform/secrets";
-import { type Draft, draftReport, reportKey, type SentReport, sendReport } from "../report";
-import { useRevision } from "../revision";
 import { useServices } from "../services";
-import { useData } from "../useData";
 
 export function ReportView() {
   const { repo } = useServices();
-  const { revision, bump } = useRevision();
+  const { revision } = useRevision();
+  const { busy, result, run } = useAction();
   const [url, setUrl] = useState("");
-  const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const state = useData(async () => {
     const last = await repo.getSetting(reportKey.last);
     return {
@@ -25,25 +26,11 @@ export function ReportView() {
     };
   }, [revision]);
 
-  async function run(task: () => Promise<string | null>) {
-    setBusy(true);
-    setMessage(null);
-    try {
-      const text = await task();
-      if (text) setMessage({ ok: true, text });
-    } catch (e) {
-      setMessage({ ok: false, text: errorMessage(e) });
-    }
-    setBusy(false);
-    bump();
-  }
-
   const make = (which: "this" | "last") =>
     void run(async () => {
       const today = localDate();
       const period = which === "last" ? previousWeek(today) : { ...weekOf(today), to: today };
       setDraft(await draftReport(repo, period));
-      return null;
     });
 
   const s = state.data;
@@ -59,12 +46,7 @@ export function ReportView() {
         件の日付・お店・金額を送ります。口座とメモは送りません。振込の相手の名前は「振込」に置き換えます。AI
         の API キーとモデルは「AI 分類」の設定を使います。
       </p>
-      {state.error && <p className="error">{state.error}</p>}
-      {message && (
-        <p className={message.ok ? "notice" : "error"} data-testid="report-message">
-          {message.text}
-        </p>
-      )}
+      <Feedback result={result} loadError={state.error} testId="report-message" />
       {s && (
         <div className="card settings">
           <h2>送り先</h2>
@@ -143,7 +125,6 @@ export function ReportView() {
                 const v = e.target.checked ? "on" : "off";
                 void run(async () => {
                   await repo.setSetting(reportKey.auto, v);
-                  return null;
                 });
               }}
             />

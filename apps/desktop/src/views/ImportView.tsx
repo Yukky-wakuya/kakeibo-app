@@ -1,7 +1,7 @@
 import { useState } from "react";
+import { type ImportOutcome, importAndClassify } from "../flows/importFlow";
 import { errorMessage } from "../format";
-import { type ImportOutcome, importAndClassify } from "../importFlow";
-import { useRevision } from "../revision";
+import { useRevision } from "../hooks/revision";
 import { useServices } from "../services";
 
 type Result = { fileName: string } & ({ ok: true; summary: ImportOutcome } | { ok: false; message: string });

@@ -1,6 +1,10 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { parseCsv, writeCsv } from "../src/csv";
+import { parseCsv } from "../src/csv";
+
+/** 性質テスト用の最小の書き出し（すべての欄を引用符で囲む） */
+const toCsv = (rows: readonly (readonly string[])[]) =>
+  rows.map((r) => r.map((f) => `"${f.replaceAll('"', '""')}"`).join(",")).join("\n");
 
 describe("parseCsv", () => {
   it("引用符・カンマ・エスケープ・引用内改行・CRLF を扱う", () => {
@@ -22,22 +26,13 @@ describe("parseCsv", () => {
   it("閉じられていない引用符はエラー", () => {
     expect(() => parseCsv('a,"b\n')).toThrow(/引用符/);
   });
-});
 
-describe("writeCsv", () => {
-  it("必要なときだけ引用する", () => {
-    expect(writeCsv([["a", "b,c", 'q"', "x\ny", ""]])).toBe('a,"b,c","q""","x\ny",\n');
-  });
-
-  it("書いて読むと元に戻る（性質）", () => {
+  it("引用した欄は中身がそのまま戻る（性質）", () => {
     const field = fc.string({ unit: fc.constantFrom("a", "あ", ",", '"', "\n", "\r", " ", "1") });
-    const rows = fc
-      .array(fc.array(field, { minLength: 1, maxLength: 5 }), { minLength: 1, maxLength: 10 })
-      // 単一の空フィールドだけの行は空行と区別できないため除外
-      .filter((rs) => rs.every((r) => !(r.length === 1 && r[0] === "")));
+    const rows = fc.array(fc.array(field, { minLength: 1, maxLength: 5 }), { minLength: 1, maxLength: 10 });
     fc.assert(
       fc.property(rows, (rs) => {
-        expect(parseCsv(writeCsv(rs)).map((r) => r.fields)).toEqual(rs);
+        expect(parseCsv(toCsv(rs)).map((r) => r.fields)).toEqual(rs);
       }),
     );
   });

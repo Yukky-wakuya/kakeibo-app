@@ -1,6 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { dayNumber, findOverlapCandidates, type MatchItem } from "../src/reconcile";
+import { dayNumber } from "../src/dates";
+import { findOverlapCandidates, type MatchItem } from "../src/reconcile";
 
 const d = (id: number, date: string, amount: number): MatchItem => ({ id, date, amount });
 

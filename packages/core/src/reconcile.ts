@@ -1,4 +1,5 @@
 /** 重なりの照合（純粋関数）。明細側の組み合わせのうち、合計が請求の金額と一致するものを探す。 */
+import { dayNumber } from "./dates";
 
 export interface MatchItem {
   id: number;
@@ -21,10 +22,6 @@ export interface MatchOptions {
   /** 1 件の請求について調べる明細の最大件数（日付の近い順） */
   maxCandidates?: number;
 }
-
-const DAY = 86_400_000;
-export const dayNumber = (date: string) =>
-  Math.round(Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10)) / DAY);
 
 interface Solution {
   ids: number[];

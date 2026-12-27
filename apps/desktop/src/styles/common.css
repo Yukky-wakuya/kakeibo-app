@@ -1,0 +1,124 @@
+/* 見出し・お知らせ・絞り込み・カード・一覧・印 */
+
+h1 {
+  font-size: 20px;
+  margin: 0 0 14px;
+}
+
+h2 {
+  font-size: 15px;
+  margin: 0 0 10px;
+}
+
+.hint,
+.muted {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.error {
+  background: var(--warn-bg);
+  color: var(--minus);
+  padding: 8px 12px;
+  border-radius: 6px;
+}
+
+.notice {
+  background: var(--accent-soft);
+  padding: 8px 12px;
+  border-radius: 6px;
+}
+
+.empty {
+  color: var(--muted);
+  padding: 40px 0;
+  text-align: center;
+}
+
+.loading,
+.fatal {
+  padding: 40px;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.filters input[type="search"] {
+  min-width: 240px;
+}
+
+.count {
+  margin-left: auto;
+  color: var(--muted);
+}
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 16px;
+}
+
+.list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 12px;
+}
+
+.list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.list li form {
+  display: flex;
+  gap: 6px;
+  flex: 1;
+}
+
+.grow {
+  flex: 1;
+}
+
+form.inline {
+  display: flex;
+  gap: 6px;
+}
+
+form.inline input {
+  flex: 1;
+}
+
+.badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.badge.off {
+  background: #efeee9;
+  color: var(--muted);
+}
+
+.badge.warn {
+  background: #fff4e0;
+  color: #9a5b00;
+}
+
+section > .card + .card,
+section > form.add + .card {
+  margin-top: 16px;
+}

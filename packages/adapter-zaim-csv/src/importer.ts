@@ -1,8 +1,10 @@
 import {
   assignOccurrences,
+  categoryKindOf,
   computeContentKey,
   type ImportError,
   type Importer,
+  isDate,
   type NormalizedEntry,
   type ParseResult,
   type TransactionKind,
@@ -11,7 +13,6 @@ import { decodeText, parseCsv } from "@oiko/csv-kit";
 import { COL, EXCLUDE, NONE, ZAIM_HEADER, ZAIM_SOURCE_KIND } from "./format";
 
 const KINDS: readonly TransactionKind[] = ["payment", "income", "transfer", "balance"];
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const INT = /^-?\d+$/;
 
 const orNull = (v: string) => (v === NONE || v === "" ? null : v);
@@ -29,7 +30,7 @@ type Draft = Omit<NormalizedEntry, "occurrence">;
 
 function toDraft(fields: string[], line: number, contentKey: string): Draft | string {
   const f = (i: number) => fields[i] as string;
-  if (!DATE.test(f(COL.date))) return `日付「${f(COL.date)}」を解釈できません`;
+  if (!isDate(f(COL.date))) return `日付「${f(COL.date)}」を解釈できません`;
   const kind = f(COL.kind) as TransactionKind;
   if (!KINDS.includes(kind)) return `方法「${f(COL.kind)}」は不明です`;
   const nums = [COL.income, COL.expense, COL.transfer, COL.balance, COL.originalAmount] as const;
@@ -40,7 +41,7 @@ function toDraft(fields: string[], line: number, contentKey: string): Draft | st
     transfer: COL.transfer,
     balance: COL.balance,
   }[kind];
-  const categoryKind = kind === "payment" ? "expense" : kind === "income" ? "income" : null;
+  const categoryKind = categoryKindOf(kind);
   return {
     contentKey,
     payload: fields,

@@ -8,10 +8,12 @@ import {
   suggestTransfers,
 } from "@oiko/core";
 import { useMemo, useState } from "react";
-import { errorMessage, yen } from "../format";
-import { useRevision } from "../revision";
+import { Feedback } from "../components/Feedback";
+import { withChecked, yen } from "../format";
+import { useRevision } from "../hooks/revision";
+import { useAction } from "../hooks/useAction";
+import { useData } from "../hooks/useData";
 import { useServices } from "../services";
-import { useData } from "../useData";
 
 function RowLine({ row }: { row: LedgerRow }) {
   const account = row.kind === "income" ? row.toAccount : row.fromAccount;
@@ -38,17 +40,16 @@ function Candidates(props: {
   confirm: (s: PairSuggestion) => Promise<unknown>;
   labels: [string, string];
 }) {
-  const { bump } = useRevision();
+  const { busy, result, run } = useAction();
   const [windowDays, setWindowDays] = useState(props.defaultWindow);
   const [found, setFound] = useState<PairSuggestion[] | null>(null);
   const [checked, setChecked] = useState<Set<number>>(new Set());
-  const [message, setMessage] = useState<string | null>(null);
 
-  const run = async () => {
+  const search = async () => {
     const list = await props.search(windowDays);
     setFound(list);
     setChecked(new Set(list.filter((s) => !s.ambiguous).map((s) => s.first.id)));
-    setMessage(list.length === 0 ? "候補はありませんでした。" : null);
+    return list.length === 0 ? "候補はありませんでした。" : undefined;
   };
 
   return (
@@ -64,43 +65,40 @@ function Candidates(props: {
           style={{ width: 64 }}
         />
         <span className="muted">日以内</span>
-        <button type="button" onClick={() => void run()} data-testid={`${props.kind}-search`}>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void run(search)}
+          data-testid={`${props.kind}-search`}
+        >
           候補を探す
         </button>
         {found && found.length > 0 && (
           <button
             type="button"
             className="primary"
-            disabled={checked.size === 0}
+            disabled={busy || checked.size === 0}
             data-testid={`${props.kind}-confirm`}
-            onClick={async () => {
-              try {
+            onClick={() =>
+              void run(async () => {
                 const chosen = found.filter((s) => checked.has(s.first.id));
                 for (const s of chosen) await props.confirm(s);
-                setMessage(`${chosen.length} 組を結びつけました。`);
                 setFound(null);
-                bump();
-              } catch (e) {
-                setMessage(errorMessage(e));
-              }
-            }}
+                return `${chosen.length} 組を結びつけました。`;
+              })
+            }
           >
             選んだ {checked.size} 組を結びつける
           </button>
         )}
       </div>
-      {message && <p className="notice">{message}</p>}
+      <Feedback result={result} />
       {found?.map((s) => (
         <div key={s.first.id} className="match" data-testid={`${props.kind}-suggestion`}>
           <input
             type="checkbox"
             checked={checked.has(s.first.id)}
-            onChange={(e) => {
-              const next = new Set(checked);
-              if (e.target.checked) next.add(s.first.id);
-              else next.delete(s.first.id);
-              setChecked(next);
-            }}
+            onChange={(e) => setChecked(withChecked(checked, s.first.id, e.target.checked))}
           />
           <div className="side">
             <h3>
@@ -125,10 +123,11 @@ function Candidates(props: {
 
 function LinkedList({ links, rows }: { links: Link[]; rows: Map<number, LedgerRow> }) {
   const { repo } = useServices();
-  const { bump } = useRevision();
+  const { result, run } = useAction();
   if (links.length === 0) return <p className="muted">まだありません。</p>;
   return (
     <div>
+      <Feedback result={result} />
       {links.map((l) => {
         const members = l.members
           .map((m) => ({ m, row: rows.get(m.transactionId) }))
@@ -139,7 +138,10 @@ function LinkedList({ links, rows }: { links: Link[]; rows: Map<number, LedgerRo
               {l.kind === "duplicate" ? (
                 <select
                   value={l.countedRole}
-                  onChange={(e) => void repo.setLinkCountedRole(l.id, e.target.value).then(bump)}
+                  onChange={(e) => {
+                    const role = e.target.value;
+                    void run(() => repo.setLinkCountedRole(l.id, role));
+                  }}
                   title="集計に使う側"
                 >
                   {members.map(({ m, row }) => (
@@ -152,7 +154,7 @@ function LinkedList({ links, rows }: { links: Link[]; rows: Map<number, LedgerRo
                 <span className="badge off">収入・支出に数えない</span>
               )}
               <div className="toolbar">
-                <button type="button" className="link" onClick={() => void repo.deleteLink(l.id).then(bump)}>
+                <button type="button" className="link" onClick={() => void run(() => repo.deleteLink(l.id))}>
                   解除
                 </button>
               </div>
@@ -172,7 +174,8 @@ function LinkedList({ links, rows }: { links: Link[]; rows: Map<number, LedgerRo
 
 export function PairsView() {
   const { repo } = useServices();
-  const { revision, bump } = useRevision();
+  const { revision } = useRevision();
+  const { result, run } = useAction();
   const data = useData(
     async () => ({
       accounts: await repo.listAccounts(),
@@ -184,12 +187,10 @@ export function PairsView() {
   );
   const [pattern, setPattern] = useState("");
   const [accountId, setAccountId] = useState<number | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const rows = useMemo(() => new Map((data.data?.rows ?? []).map((r) => [r.id, r])), [data.data]);
   const links = data.data?.links ?? [];
   const accountName = (id: number | null) =>
     id === null ? "すべての口座" : (data.data?.accounts.find((a) => a.id === id)?.name ?? "?");
-  const ruleCount = (ruleLinks: Link[]) => ruleLinks.length;
 
   return (
     <section>
@@ -199,7 +200,7 @@ export function PairsView() {
         の両方を取り込んだときの二重記録や、口座間の振替（引き出し・口座間の移動・カードの引き落とし）を
         見つけて、収入・支出の集計を正しくします。結びつけても元の記録は変わりません。
       </p>
-      {error && <p className="error">{error}</p>}
+      <Feedback result={result} loadError={data.error} />
 
       <div className="card">
         <h2>取込元をまたぐ重複</h2>
@@ -238,42 +239,28 @@ export function PairsView() {
           カードの引き落としのように、相手側の記録がない振替を集計から外します。作成時と取り込みのたびに適用されます。
         </p>
         <ul className="list" data-testid="transfer-rules">
-          {data.data?.rules.map((r) => {
-            const made = links.filter(
-              (l) =>
-                l.kind === "transfer" &&
-                l.members.length === 1 &&
-                matchesRule(rows.get(l.members[0]?.transactionId ?? -1), r.storePattern),
-            );
-            return (
-              <li key={r.id}>
-                <span className="grow">
-                  お店に「{r.storePattern}」を含む（{accountName(r.accountId)}）
-                  <span className="muted"> 該当 {ruleCount(made)} 件</span>
-                </span>
-                <button
-                  type="button"
-                  className="danger"
-                  onClick={() =>
-                    void repo.deleteTransferRule(r.id).then(bump, (e: unknown) => setError(errorMessage(e)))
-                  }
-                >
-                  削除
-                </button>
-              </li>
-            );
-          })}
+          {data.data?.rules.map((r) => (
+            <li key={r.id}>
+              <span className="grow">
+                お店に「{r.storePattern}」を含む（{accountName(r.accountId)}）
+                <span className="muted"> 該当 {r.applied} 件</span>
+              </span>
+              <button
+                type="button"
+                className="danger"
+                onClick={() => void run(() => repo.deleteTransferRule(r.id))}
+              >
+                削除
+              </button>
+            </li>
+          ))}
         </ul>
         <form
           className="inline"
           onSubmit={(e) => {
             e.preventDefault();
-            void repo.createTransferRule({ storePattern: pattern, accountId }).then(
-              () => {
-                setPattern("");
-                bump();
-              },
-              (err: unknown) => setError(errorMessage(err)),
+            void run(() => repo.createTransferRule({ storePattern: pattern, accountId })).then(
+              (ok) => ok && setPattern(""),
             );
           }}
         >
@@ -302,5 +289,3 @@ export function PairsView() {
     </section>
   );
 }
-
-const matchesRule = (row: LedgerRow | undefined, pattern: string) => row?.store.includes(pattern) ?? false;

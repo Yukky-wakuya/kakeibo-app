@@ -1,5 +1,5 @@
 // 起動中の Oiko（tauri dev, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222）に
-// CDP で接続し、取り込み〜集計〜負担者ルールまでを確認するスモークテスト。
+// CDP で接続し、取り込みから週間レポートまで、全画面を通して確認するスモークテスト。
 // 本番の oiko.db は使わず、?db=e2e-<時刻> で実行ごとに新しい DB ファイルを使う。
 import { readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -186,6 +186,26 @@ await page.setInputFiles('[data-testid="import-input"]', customBankFixture);
 await page.waitForSelector('[data-testid="import-results"] li:has-text("custom-bank.csv")');
 const bank = await page.textContent('[data-testid="import-results"] li');
 expect(bank?.includes("サンプル銀行: 新規 3 件"), `作った形式で取り込める（${bank?.trim()}）`);
+
+// 未分類の取引だけに絞り込み、手でカテゴリを付ける（013）
+const txCount = async () => Number.parseInt((await page.textContent('[data-testid="tx-count"]')) ?? "", 10);
+await page.click('[data-page="transactions"]');
+await page.waitForSelector("table.ledger tbody tr");
+const allCount = await txCount();
+await page.selectOption('[data-testid="filter-category"]', "none");
+await page.waitForFunction(
+  (n) => Number.parseInt(document.querySelector('[data-testid="tx-count"]')?.textContent ?? "", 10) < n,
+  allCount,
+);
+const unclassified = await txCount();
+expect(unclassified > 0, `未分類だけに絞り込める（${allCount} 件中 ${unclassified} 件）`);
+await shot("8b-unclassified");
+await page.locator("table.ledger tbody tr td select").first().selectOption({ index: 1 });
+await page.waitForFunction(
+  (n) => Number.parseInt(document.querySelector('[data-testid="tx-count"]')?.textContent ?? "", 10) < n,
+  unclassified,
+);
+expect(true, "未分類の取引に手でカテゴリを付けられる");
 
 // 重複・振替（004）
 await page.click('[data-page="pairs"]');

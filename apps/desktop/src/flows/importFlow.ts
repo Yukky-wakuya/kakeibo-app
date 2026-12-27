@@ -1,9 +1,9 @@
 import { CLAUDE_MODELS, ClaudeClassifier, DEFAULT_MODEL } from "@oiko/adapter-claude";
 import { type ClassifyResult, classifyUnknown, importFile, type LedgerRepository } from "@oiko/core";
-import { errorMessage } from "./format";
+import { errorMessage } from "../format";
+import { claudeApiKey } from "../platform/secrets";
+import { isTestDatabase } from "../services";
 import { loadImporters } from "./importers";
-import { claudeApiKey } from "./platform/secrets";
-import { isTestDatabase } from "./services";
 
 export const AI_MODEL = "ai.model";
 export const AI_AUTO = "ai.auto";
