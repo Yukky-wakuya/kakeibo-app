@@ -2,8 +2,10 @@ import type {
   Account,
   AccountBalance,
   AccountUsage,
+  AiCategoryRule,
   AmountByKey,
   Category,
+  CategoryRule,
   CategoryUpdate,
   LedgerRepository,
   LedgerRow,
@@ -20,7 +22,9 @@ import type {
   TransactionFilter,
   TransactionPatch,
   TransferRule,
+  UnclassifiedStore,
 } from "@oiko/core";
+import { storeKey } from "@oiko/core";
 import type { SqlDriver, SqlValue } from "./driver";
 import { MIGRATIONS } from "./migrations";
 
@@ -610,6 +614,13 @@ export class SqliteLedgerRepository implements LedgerRepository {
         ...ids,
       ]);
     }
+    if (moveToId === undefined)
+      await this.db.execute(`DELETE FROM category_rules WHERE category_id IN (${marks})`, ids);
+    else
+      await this.db.execute(`UPDATE category_rules SET category_id = ? WHERE category_id IN (${marks})`, [
+        moveToId,
+        ...ids,
+      ]);
     await this.db.execute(`DELETE FROM categories WHERE parent_id = ?`, [id]);
     await this.db.execute(`DELETE FROM categories WHERE id = ?`, [id]);
   }
@@ -765,12 +776,14 @@ export class SqliteLedgerRepository implements LedgerRepository {
     await this.db.execute("DELETE FROM import_definitions WHERE id = ?", [id]);
   }
 
-  async fillCategoriesFromHistory(batchId: number): Promise<number> {
-    const target = `category_id IS NULL AND store <> '' AND kind IN ('payment', 'income')
-      AND raw_entry_id IN (SELECT id FROM raw_entries WHERE batch_id = ?)`;
+  async fillCategoriesFromHistory(batchId?: number): Promise<number> {
+    const target = `category_id IS NULL AND store <> '' AND kind IN ('payment', 'income')${
+      batchId === undefined ? "" : " AND raw_entry_id IN (SELECT id FROM raw_entries WHERE batch_id = ?)"
+    }`;
+    const params = batchId === undefined ? [] : [batchId];
     const [before] = await this.db.select<{ n: number }>(
       `SELECT COUNT(*) AS n FROM transactions WHERE ${target}`,
-      [batchId],
+      params,
     );
     await this.db.execute(
       `UPDATE transactions SET category_id = (
@@ -778,13 +791,145 @@ export class SqliteLedgerRepository implements LedgerRepository {
          WHERE h.store = transactions.store AND h.kind = transactions.kind AND h.category_id IS NOT NULL
          GROUP BY h.category_id ORDER BY COUNT(*) DESC, MAX(h.id) DESC LIMIT 1)
        WHERE ${target}`,
-      [batchId],
+      params,
     );
     const [after] = await this.db.select<{ n: number }>(
       `SELECT COUNT(*) AS n FROM transactions WHERE ${target}`,
-      [batchId],
+      params,
     );
     return (before?.n ?? 0) - (after?.n ?? 0);
+  }
+
+  // ---------- 分類ルール ----------
+
+  async listCategoryRules(): Promise<CategoryRule[]> {
+    const rows = await this.db.select<{
+      store_key: string;
+      store: string;
+      kind: CategoryRule["kind"];
+      category_id: number | null;
+      origin: CategoryRule["origin"];
+    }>("SELECT store_key, store, kind, category_id, origin FROM category_rules ORDER BY store, kind");
+    return rows.map((r) => ({
+      storeKey: r.store_key,
+      store: r.store,
+      kind: r.kind,
+      categoryId: r.category_id,
+      origin: r.origin,
+    }));
+  }
+
+  async saveAiCategoryRules(rules: readonly AiCategoryRule[]): Promise<void> {
+    for (const part of chunks(rules)) {
+      await this.db.execute(
+        `INSERT INTO category_rules (store_key, kind, store, category_id, origin)
+         VALUES ${placeholders(part.length, 5)}
+         ON CONFLICT (store_key, kind) DO UPDATE SET store = excluded.store, category_id = excluded.category_id
+         WHERE origin = 'ai'`,
+        part.flatMap((r) => [r.storeKey, r.kind, r.store, r.categoryId, "ai"]),
+      );
+    }
+  }
+
+  async deleteCategoryRule(key: string, kind: CategoryRule["kind"]): Promise<void> {
+    await this.db.execute("DELETE FROM category_rules WHERE store_key = ? AND kind = ?", [key, kind]);
+  }
+
+  /** 同じキーになるお店の表記（キーの計算は SQL ではできないため、表記の一覧から選ぶ） */
+  private async spellings(key: string, kind: string): Promise<string[]> {
+    const rows = await this.db.select<{ store: string }>(
+      "SELECT DISTINCT store FROM transactions WHERE kind = ? AND store <> ''",
+      [kind],
+    );
+    return rows.map((r) => r.store).filter((s) => storeKey(s) === key);
+  }
+
+  private async uncategorizedStores(extra = "") {
+    const rows = await this.db.select<{ store: string; kind: CategoryRule["kind"] }>(
+      `SELECT DISTINCT t.store, t.kind FROM transactions t
+       WHERE t.category_id IS NULL AND t.store <> '' AND t.kind IN ('payment', 'income')${extra}
+       ORDER BY t.store, t.kind`,
+    );
+    return rows.map((r) => ({ ...r, storeKey: storeKey(r.store) }));
+  }
+
+  async applyCategoryRules(): Promise<number> {
+    const rules = new Map(
+      (await this.listCategoryRules()).map((r) => [`${r.kind}|${r.storeKey}`, r.categoryId]),
+    );
+    let count = 0;
+    for (const s of await this.uncategorizedStores()) {
+      const categoryId = rules.get(`${s.kind}|${s.storeKey}`);
+      if (categoryId === undefined || categoryId === null) continue;
+      const r = await this.db.execute(
+        "UPDATE transactions SET category_id = ? WHERE category_id IS NULL AND store = ? AND kind = ?",
+        [categoryId, s.store, s.kind],
+      );
+      count += r.rowsAffected;
+    }
+    return count;
+  }
+
+  async listUnclassifiedStores(): Promise<UnclassifiedStore[]> {
+    const known = new Set((await this.listCategoryRules()).map((r) => `${r.kind}|${r.storeKey}`));
+    const out = new Map<string, UnclassifiedStore>();
+    const notTransfer = ` AND NOT EXISTS (SELECT 1 FROM link_members m JOIN links l ON l.id = m.link_id
+      WHERE m.transaction_id = t.id AND l.kind = 'transfer')`;
+    for (const s of await this.uncategorizedStores(notTransfer)) {
+      const id = `${s.kind}|${s.storeKey}`;
+      if (s.storeKey && !known.has(id) && !out.has(id)) out.set(id, s);
+    }
+    return [...out.values()];
+  }
+
+  async assignCategory(transactionId: number, categoryId: number | null): Promise<number> {
+    const [tx] = await this.db.select<{ store: string; kind: string }>(
+      "SELECT store, kind FROM transactions WHERE id = ?",
+      [transactionId],
+    );
+    if (!tx) throw new Error("取引が見つかりません");
+    await this.updateTransaction(transactionId, { categoryId });
+    const key = storeKey(tx.store);
+    if (!key || (tx.kind !== "payment" && tx.kind !== "income")) return 0;
+    if (categoryId === null) {
+      await this.deleteCategoryRule(key, tx.kind);
+      return 0;
+    }
+    const [old] = await this.db.select<{ category_id: number | null; origin: string }>(
+      "SELECT category_id, origin FROM category_rules WHERE store_key = ? AND kind = ?",
+      [key, tx.kind],
+    );
+    await this.db.execute(
+      `INSERT INTO category_rules (store_key, kind, store, category_id, origin) VALUES (?, ?, ?, ?, 'user')
+       ON CONFLICT (store_key, kind) DO UPDATE SET category_id = excluded.category_id, origin = 'user'`,
+      [key, tx.kind, tx.store, categoryId],
+    );
+    const replaced = old?.origin === "ai" ? old.category_id : null;
+    let count = 0;
+    for (const store of await this.spellings(key, tx.kind)) {
+      const r = await this.db.execute(
+        `UPDATE transactions SET category_id = ?
+         WHERE id <> ? AND store = ? AND kind = ? AND (category_id IS NULL OR category_id = ?)
+           AND category_id IS NOT ?`,
+        [categoryId, transactionId, store, tx.kind, replaced, categoryId],
+      );
+      count += r.rowsAffected;
+    }
+    return count;
+  }
+
+  // ---------- 設定 ----------
+
+  async getSetting(key: string): Promise<string | null> {
+    const [row] = await this.db.select<{ value: string }>("SELECT value FROM settings WHERE key = ?", [key]);
+    return row?.value ?? null;
+  }
+
+  async setSetting(key: string, value: string): Promise<void> {
+    await this.db.execute(
+      "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+      [key, value],
+    );
   }
 
   // ---------- 振替ルール ----------
