@@ -1,0 +1,61 @@
+/* 左の一覧と本文の配置 */
+
+.layout {
+  display: grid;
+  grid-template-columns: 180px 1fr;
+  height: 100vh;
+}
+
+.sidebar {
+  background: #1f3b34;
+  color: #e7efe9;
+  padding: 16px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+}
+
+.brand {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 4px 10px 16px;
+}
+
+.brand span {
+  font-size: 12px;
+  font-weight: 400;
+  margin-left: 8px;
+  opacity: 0.7;
+}
+
+.nav {
+  text-align: left;
+  background: transparent;
+  border: none;
+  color: inherit;
+  padding: 8px 10px;
+  border-radius: 6px;
+  touch-action: none;
+  user-select: none;
+}
+
+.nav:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.nav.active {
+  background: rgba(255, 255, 255, 0.16);
+  font-weight: 600;
+}
+
+.nav.dragging {
+  background: rgba(255, 255, 255, 0.28);
+  cursor: grabbing;
+}
+
+.content {
+  overflow: auto;
+  padding: 20px 28px 40px;
+}

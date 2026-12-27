@@ -1,0 +1,23 @@
+/* 設定の画面と週間レポート */
+
+.settings {
+  margin-bottom: 16px;
+}
+
+.setting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.setting input[type="password"],
+.setting input[type="text"] {
+  min-width: 240px;
+}
+
+.report-body {
+  white-space: pre-wrap;
+  line-height: 1.7;
+}
