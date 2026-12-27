@@ -152,4 +152,8 @@ export const MIGRATIONS: readonly string[] = [
     value TEXT NOT NULL
   );
   `,
+  // 011: 大カテゴリの月の予算（円。NULL = 予算なし）
+  `
+  ALTER TABLE categories ADD COLUMN budget INTEGER;
+  `,
 ];

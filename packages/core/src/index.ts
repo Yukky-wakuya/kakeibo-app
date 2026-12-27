@@ -1,3 +1,4 @@
+export { type BudgetStatus, budgetStatus } from "./budget";
 export {
   type ClassifyResult,
   classifiableCategories,

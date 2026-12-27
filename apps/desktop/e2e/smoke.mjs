@@ -330,6 +330,57 @@ expect(
 );
 await shot("16-sync");
 
+// 月の予算（011）: 今月の支出より小さい予算を決めると、ダッシュボードに超過が出る
+await page.click('[data-page="dashboard"]');
+await page.waitForSelector(`.totals[data-month="${thisMonth}"]`);
+await page.waitForSelector(".pie-legend li");
+const topName = (await page.textContent(".pie-legend li")) ?? "";
+await page.click('[data-page="categories"]');
+await page.waitForSelector(".cat-group");
+const names = await page.locator(".cat-group > .cat > .grow").allTextContents();
+const spentName = names.find((n) => topName.includes(n));
+const budgetCell = page.locator(
+  `.cat-group:has(> .cat .grow:text-is("${spentName}")) > .cat [data-testid="budget-input"]`,
+);
+await budgetCell.fill("1,000");
+await budgetCell.press("Enter");
+await page.waitForSelector('[data-testid="budget-total"]:has-text("¥1,000")');
+await shot("17-budget");
+await page.click('[data-page="dashboard"]');
+await page.waitForSelector('[data-testid="budget-list"] li:has-text("超過")');
+const budgetText = await page.textContent('[data-testid="budget-list"] li');
+expect(
+  budgetText?.includes("¥234 超過") && budgetText.includes("¥1,234 / ¥1,000"),
+  `予算 1,000 円に対する超過が出る（${budgetText}）`,
+);
+await shot("18-dashboard-budget");
+
+// 左の一覧の並べ替え（011）
+const navOrder = () => page.locator("[data-page]").evaluateAll((els) => els.map((e) => e.dataset.page));
+expect(
+  (await navOrder()).slice(0, 6).join() === "dashboard,transactions,summary,categories,charts,accounts",
+  "左の一覧の初期の並び",
+);
+const chartsBox = await page.locator('[data-page="charts"]').boundingBox();
+const txBox = await page.locator('[data-page="transactions"]').boundingBox();
+await page.mouse.move(chartsBox.x + 30, chartsBox.y + chartsBox.height / 2);
+await page.mouse.down();
+await page.mouse.move(txBox.x + 30, txBox.y + txBox.height / 2 - 6, { steps: 8 });
+await shot("19-nav-drag");
+await page.mouse.up();
+expect((await navOrder()).slice(0, 3).join() === "dashboard,charts,transactions", "ドラッグで並べ替えられる");
+expect(
+  (await page.getAttribute('[data-page="dashboard"]', "class"))?.includes("active"),
+  "ドラッグしただけでは画面が切り替わらない",
+);
+await page.locator('[data-page="charts"]').press("Alt+ArrowDown");
+await page.reload();
+await page.waitForSelector(".sidebar");
+expect(
+  (await navOrder()).slice(0, 3).join() === "dashboard,transactions,charts",
+  "キーボードでも動かせて、並びは開き直しても残る",
+);
+
 await page.goto(`${base.origin}/`);
 await browser.close();
 console.log("スモークテスト成功");
