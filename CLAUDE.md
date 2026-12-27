@@ -21,7 +21,8 @@ packages/core              ドメイン型・ポート・サービス（純粋 T
 packages/csv-kit           文字コード判別・CSV 読み書き（汎用）
 packages/adapter-zaim-csv  Zaim CSV → 正規化明細（Importer）
 packages/adapter-mapped-csv 定義（JSON）で銀行・カードの CSV を読む Importer と同梱の定義
-packages/adapter-claude    CategoryClassifier の Claude API 実装（公式 SDK）
+packages/adapter-claude    CategoryClassifier・ReportWriter の Claude API 実装（公式 SDK）
+packages/adapter-slack     Notifier の Slack 実装（Incoming Webhook）
 packages/adapter-rakuten-web 楽天のサイトの自動操作で「次に何をするか」を決める純粋関数（Pilot）
 packages/storage-sqlite    LedgerRepository の SQLite 実装（SqlDriver 経由）
 apps/desktop               Tauri 2 + React。アダプターの組み立ては src/services.ts のみ
@@ -56,6 +57,13 @@ apps/desktop               Tauri 2 + React。アダプターの組み立ては s
   押してよいボタンは `src-tauri/src/sync/snapshot.js` の規則だけ。パスワードは Rust だけが読み、画面側へ渡さない。
   パスワードの送信は 1 回の実行で 1 度だけ（口座のロックを防ぐ）。追加の認証を突破する処理は入れない。
   スクリプトの確認は `node apps/desktop/e2e/sync-scripts.mjs`。サイトの変更で止まったときはまず snapshot.js を直す。
+
+- **予算・並び（011）**: 予算は支出の大カテゴリの `categories.budget`（毎月同じ額）。使用状況は core の `budgetStatus`。
+  左の一覧の並びは `settings` の `nav.order`。画面を足すときは `App.tsx` の `PAGES` に加えるだけでよい。ドラッグは
+  ポインターイベントで作る（WebView2 では Tauri のファイルドロップが HTML5 のドラッグを横取りする）。
+- **週間レポート（012）**: 判定・集計・本文は `packages/core/src/report.ts`、送信の記録は `apps/desktop/src/report.ts`。
+  数字はコードが書き、AI はコメントだけを書く。Slack への POST は Rust（`slack.rs`）が行い、Webhook の URL は画面側へ渡さない。
+  通知先を増やすときは `Notifier` を実装したパッケージを足す。
 
 ## 規約
 

@@ -21,3 +21,7 @@ export function parseAmount(text: string): number {
     .replace(/[,，¥￥\s円]/g, "");
   return /^-?\d+$/.test(s) ? Number(s) : Number.NaN;
 }
+
+/** 利用者の時刻での日付（YYYY-MM-DD） */
+export const localDate = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;

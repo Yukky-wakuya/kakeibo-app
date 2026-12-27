@@ -17,12 +17,15 @@ import type {
   NewTransferRule,
   NormalizedEntry,
   ParseResult,
+  PeriodSummary,
   ReconcileRule,
+  Report,
   StoredDefinition,
   TransactionFilter,
   TransactionPatch,
   TransferRule,
   UnclassifiedStore,
+  WeeklyFacts,
 } from "./model";
 
 /** 取込元アダプターが実装する。新しい取込元はこれを実装するだけで追加できる。 */
@@ -41,6 +44,16 @@ export interface CategoryClassifier {
     stores: readonly { store: string; kind: CategoryKind }[],
     categories: readonly ClassifiableCategory[],
   ): Promise<(number | null)[]>;
+}
+
+/** 週間レポートのコメントを書く外部サービス（AI）のアダプターが実装する。 */
+export interface ReportWriter {
+  comment(facts: WeeklyFacts): Promise<string>;
+}
+
+/** 通知先のアダプターが実装する。 */
+export interface Notifier {
+  send(report: Report): Promise<void>;
 }
 
 export interface NewCategory {
@@ -77,6 +90,10 @@ export interface LedgerRepository {
   countTransactions(filter: TransactionFilter): Promise<number>;
   updateTransaction(id: number, patch: TransactionPatch): Promise<void>;
   monthlySummary(month: string): Promise<MonthlySummary>;
+  /** 両端の日を含む期間の集計（YYYY-MM-DD） */
+  periodSummary(from: string, to: string): Promise<PeriodSummary>;
+  /** 新しい明細が入った最後の取り込みの日時（ISO 形式）。手入力は数えない */
+  lastImportAt(): Promise<string | null>;
   listMonths(): Promise<string[]>;
 
   listAccounts(): Promise<Account[]>;

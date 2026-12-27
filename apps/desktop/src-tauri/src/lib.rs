@@ -1,7 +1,8 @@
-// Rust 側は、プラグインの登録・OS の資格情報ストア・楽天のサイトを開く専用の窓だけを受け持つ。
+// Rust 側は、プラグインの登録・OS の資格情報ストア・Slack への送信・楽天のサイトを開く専用の窓だけを受け持つ。
 // ロジックはすべて TypeScript（packages/*）にある。
 
 mod secrets;
+mod slack;
 mod sync;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -14,6 +15,7 @@ pub fn run() {
             secrets::secret_set,
             secrets::secret_delete,
             secrets::claude_api_key,
+            slack::slack_post,
             sync::sync_open,
             sync::sync_snapshot,
             sync::sync_click,
