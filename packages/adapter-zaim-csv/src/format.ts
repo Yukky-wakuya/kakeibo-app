@@ -38,6 +38,5 @@ export const COL = {
   totals: 15,
 } as const;
 
-export const INCLUDE = "常に集計に含める";
 export const EXCLUDE = "集計に含めない";
 export const NONE = "-";

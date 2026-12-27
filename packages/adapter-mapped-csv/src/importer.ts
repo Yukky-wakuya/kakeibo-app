@@ -1,20 +1,22 @@
 import {
   assignOccurrences,
+  categoryKindOf,
   computeContentKey,
   type ImportError,
   type Importer,
   type NormalizedEntry,
   type ParseResult,
+  parseYen,
   type TransactionKind,
 } from "@oiko/core";
 import { type CsvRow, decodeText, parseCsv } from "@oiko/csv-kit";
 import { findColumn, type MappingDefinition, referencedColumns } from "./definition";
-import { looksLikeData, parseAmount, parseDate } from "./values";
+import { looksLikeData, parseDate } from "./values";
 
 /** 見出し行を探す範囲（先頭の説明行を読み飛ばすため） */
 const HEADER_SCAN = 20;
 
-export const MAPPED_SOURCE_PREFIX = "mapped:";
+const MAPPED_SOURCE_PREFIX = "mapped:";
 
 interface Located {
   headerIndex: number;
@@ -22,7 +24,7 @@ interface Located {
 }
 
 /** 定義に書いた見出しがすべてそろう行を見出し行とする */
-export function locateHeader(def: MappingDefinition, rows: readonly CsvRow[]): Located | null {
+function locateHeader(def: MappingDefinition, rows: readonly CsvRow[]): Located | null {
   const signature = def.signature?.length ? def.signature : referencedColumns(def);
   for (let i = 0; i < Math.min(rows.length, HEADER_SCAN); i++) {
     const headers = (rows[i] as CsvRow).fields;
@@ -102,7 +104,7 @@ export class MappedCsvImporter implements Importer {
     let kind: TransactionKind;
     let amount: number;
     if (index.amount >= 0) {
-      const v = parseAmount(cell(index.amount));
+      const v = parseYen(cell(index.amount));
       if (v === null) return "金額が空です";
       if (Number.isNaN(v)) return `金額「${cell(index.amount)}」を解釈できません`;
       const positive = def.amountPositive === "income" ? "income" : "payment";
@@ -115,8 +117,8 @@ export class MappedCsvImporter implements Importer {
         amount = v;
       }
     } else {
-      const out = parseAmount(cell(index.outflow));
-      const inn = parseAmount(cell(index.inflow));
+      const out = parseYen(cell(index.outflow));
+      const inn = parseYen(cell(index.inflow));
       if (Number.isNaN(out) || Number.isNaN(inn)) return "出金・入金の金額を解釈できません";
       if (out && inn) return "出金と入金の両方に金額があります";
       if (inn) {
@@ -153,7 +155,7 @@ export class MappedCsvImporter implements Importer {
       amount,
       fromAccount: isPayment ? def.account : null,
       toAccount: isPayment ? null : def.account,
-      categoryKind: isPayment ? "expense" : "income",
+      categoryKind: categoryKindOf(kind),
       category: null,
       subcategory: null,
       item: cell(index.item),

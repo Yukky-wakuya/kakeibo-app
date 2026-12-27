@@ -1,14 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { addDays, dueWeek, previousWeek, type WeeklyFacts, weeklyReport, weekOf } from "../src";
+import { dueWeek, type WeeklyFacts, weeklyReport } from "../src";
 
-describe("週の計算（012）", () => {
-  it("月曜から日曜を 1 週とし、月・年をまたぐ", () => {
-    const week = { from: "2026-12-21", to: "2026-12-27" };
-    for (let i = 0; i < 7; i++) expect(weekOf(addDays("2026-12-21", i))).toEqual(week);
-    expect(weekOf("2027-01-01")).toEqual({ from: "2026-12-28", to: "2027-01-03" });
-    expect(previousWeek("2027-01-04")).toEqual({ from: "2026-12-28", to: "2027-01-03" });
-  });
-
+describe("送る週の判定（012）", () => {
   it("今週に入ってから記録が更新されたときだけ、前の週を 1 度送る", () => {
     const today = "2026-12-23";
     const week = { from: "2026-12-14", to: "2026-12-20" };

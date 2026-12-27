@@ -6,6 +6,7 @@ export {
   isPersonalTransfer,
   storeKey,
 } from "./classify";
+export { addDays, dayNumber, isDate, monthPeriod, previousWeek, toDate, weekOf } from "./dates";
 export { assignOccurrences, computeContentKey } from "./identity";
 export { importFile, UnsupportedFormatError } from "./importService";
 export {
@@ -15,7 +16,8 @@ export {
   manualEntry,
 } from "./manualEntry";
 export type * from "./model";
-export { isCounted } from "./model";
+export { categoryKindOf, isCounted } from "./model";
+export { parseYen, yen } from "./money";
 export {
   findDuplicatePairs,
   findTransferPairs,
@@ -31,7 +33,7 @@ export {
   suggestTransfers,
 } from "./pairingService";
 export type * from "./ports";
-export { dayNumber, findOverlapCandidates, type MatchItem, type OverlapCandidate } from "./reconcile";
+export { findOverlapCandidates, type MatchItem, type OverlapCandidate } from "./reconcile";
 export {
   linkOverlap,
   type OverlapPool,
@@ -40,10 +42,7 @@ export {
   suggestOverlaps,
 } from "./reconcileService";
 export {
-  addDays,
   dueWeek,
-  previousWeek,
   weeklyFacts,
   weeklyReport,
-  weekOf,
 } from "./report";

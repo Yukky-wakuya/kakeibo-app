@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { dayNumber } from "../src/dates";
 import { findDuplicatePairs, findTransferPairs, type PairItem, storeDistance } from "../src/pairing";
-import { dayNumber } from "../src/reconcile";
 
 let next = 1;
 const item = (p: Partial<PairItem>): PairItem => ({

@@ -1,5 +1,5 @@
 import { addDays, type NormalizedEntry, previousWeek } from "@oiko/core";
-import { SqliteLedgerRepository } from "@oiko/storage-sqlite";
+import { createLedgerRepository } from "@oiko/storage-sqlite";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NodeSqliteDriver } from "../../../packages/storage-sqlite/src/nodeDriver";
 import { localDate } from "./format";
@@ -20,7 +20,7 @@ vi.mock("./sync", () => ({ isSyncing: () => env.syncing }));
 const week = previousWeek(localDate());
 
 async function repoWith(date: string | null) {
-  const repo = new SqliteLedgerRepository(new NodeSqliteDriver());
+  const repo = createLedgerRepository(new NodeSqliteDriver());
   await repo.migrate();
   const entry: NormalizedEntry = {
     contentKey: "a",

@@ -2,6 +2,13 @@
 export type TransactionKind = "payment" | "income" | "transfer" | "balance";
 export type CategoryKind = "expense" | "income";
 
+/** 取引の種類に付けられるカテゴリの種類。振替・残高調整にはカテゴリがない */
+export function categoryKindOf(kind: ClassifiableKind): CategoryKind;
+export function categoryKindOf(kind: TransactionKind): CategoryKind | null;
+export function categoryKindOf(kind: TransactionKind): CategoryKind | null {
+  return kind === "payment" ? "expense" : kind === "income" ? "income" : null;
+}
+
 /** 取込元に依存しない正規化済み明細。金額はすべて整数円。 */
 export interface NormalizedEntry {
   /** 生データから計算した同一性キー */
@@ -100,7 +107,7 @@ export interface ManualEntryInput {
   memo: string;
 }
 
-/** 一覧・書き出しで使う、名前を解決済みの取引 */
+/** 名前を解決済みの取引 */
 export interface LedgerRow {
   id: number;
   kind: TransactionKind;
@@ -109,17 +116,14 @@ export interface LedgerRow {
   fromAccount: string | null;
   toAccount: string | null;
   categoryId: number | null;
+  /** 付けられるカテゴリの種類（未分類でも入る。振替・残高調整は null） */
   categoryKind: CategoryKind | null;
   category: string | null;
   subcategory: string | null;
   item: string;
   memo: string;
   store: string;
-  currency: string;
-  originalAmount: number;
   includeInTotals: boolean;
-  /** 取り込んだ元の列値 */
-  payload: string[];
   sourceKind: string;
   /** 取込元の表示名 */
   sourceLabel: string;
@@ -135,9 +139,10 @@ export interface TransactionFilter {
   from?: string;
   to?: string;
   accountId?: number;
-  categoryId?: number;
+  /** 大カテゴリなら内訳も含む。"none" は未分類の支出・収入 */
+  categoryId?: number | "none";
   keyword?: string;
-  /** 既定は新しい日付順。書き出しでは取り込み順を使う */
+  /** 既定は新しい日付順。組の候補を探すときは取り込み順を使う */
   sort?: "date-desc" | "import-order";
   limit?: number;
   offset?: number;
@@ -237,9 +242,11 @@ export interface TransferRule {
   storePattern: string;
   /** null ならすべての口座 */
   accountId: number | null;
+  /** このルールで振替にした取引の件数 */
+  applied: number;
 }
 
-export type NewTransferRule = Omit<TransferRule, "id">;
+export type NewTransferRule = Omit<TransferRule, "id" | "applied">;
 
 // ---------- 分類ルール（009） ----------
 

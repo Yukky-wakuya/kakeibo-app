@@ -1,21 +1,9 @@
 import { budgetStatus } from "./budget";
 import { isPersonalTransfer } from "./classify";
+import { addDays, previousWeek } from "./dates";
 import { isCounted, type Period, type Report, type WeeklyFacts } from "./model";
+import { yen } from "./money";
 import type { LedgerRepository } from "./ports";
-import { dayNumber } from "./reconcile";
-
-export function addDays(date: string, days: number): string {
-  return new Date((dayNumber(date) + days) * 86_400_000).toISOString().slice(0, 10);
-}
-
-/** 日付を含む週（月曜〜日曜） */
-export function weekOf(date: string): Period {
-  // 1970-01-01（0 日目）は木曜
-  const from = addDays(date, -((dayNumber(date) + 3) % 7));
-  return { from, to: addDays(from, 6) };
-}
-
-export const previousWeek = (date: string): Period => weekOf(addDays(date, -7));
 
 /** 自動で送るべき週。今週に入ってから記録が更新され、前の週をまだ送っていなければ前の週を返す */
 export function dueWeek(input: {
@@ -63,7 +51,6 @@ export async function weeklyFacts(repo: LedgerRepository, period: Period): Promi
   };
 }
 
-const yen = (n: number) => `${n < 0 ? "-" : ""}¥${Math.abs(n).toLocaleString("ja-JP")}`;
 const day = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.slice(8))}`;
 const difference = (now: number, before: number) =>
   now === before

@@ -29,6 +29,18 @@ export class TauriSqlDriver implements SqlDriver {
     });
   }
 
+  transaction(sql: string): Promise<void> {
+    return this.enqueue(async () => {
+      try {
+        // 1 回の execute に渡した文は、すべて同じ接続で順に実行される
+        await this.db.execute(`BEGIN IMMEDIATE;\n${sql};\nCOMMIT`);
+      } catch (e) {
+        await this.db.execute("ROLLBACK").catch(() => undefined);
+        throw e;
+      }
+    });
+  }
+
   select<T>(sql: string, params: readonly SqlValue[] = []): Promise<T[]> {
     return this.enqueue(() => this.db.select<T[]>(sql, [...params]));
   }
