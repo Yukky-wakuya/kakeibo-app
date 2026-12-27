@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { ErrorBoundary } from "./components/ErrorBoundary";
+import { Sidebar } from "./components/Sidebar";
+import { reportDue } from "./flows/report";
+import { syncDue } from "./flows/sync";
 import { errorMessage } from "./format";
+import { RevisionContext } from "./hooks/revision";
 import { NavigateContext, restoreOrder } from "./navigation";
-import { reportDue } from "./report";
-import { RevisionContext } from "./revision";
-import { Sidebar } from "./Sidebar";
 import { createServices, isTestDatabase, type Services, ServicesContext } from "./services";
-import { syncDue } from "./sync";
 import { AccountsView } from "./views/AccountsView";
 import { AiView } from "./views/AiView";
 import { CategoriesView } from "./views/CategoriesView";
@@ -14,8 +15,8 @@ import { DashboardView } from "./views/DashboardView";
 import { FormatsView } from "./views/FormatsView";
 import { ImportView } from "./views/ImportView";
 import { PairsView } from "./views/PairsView";
-import { ReconcileView } from "./views/ReconcileView";
 import { ReportView } from "./views/ReportView";
+import { ReconcileView } from "./views/reconcile/ReconcileView";
 import { SummaryView } from "./views/SummaryView";
 import { SyncView } from "./views/SyncView";
 import { TransactionsView } from "./views/TransactionsView";
@@ -105,7 +106,9 @@ export function App() {
               }}
             />
             <main className="content">
-              <Current />
+              <ErrorBoundary key={page}>
+                <Current />
+              </ErrorBoundary>
             </main>
           </div>
         </NavigateContext.Provider>

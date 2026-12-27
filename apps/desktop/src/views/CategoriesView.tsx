@@ -1,11 +1,13 @@
-import type { Category, CategoryKind } from "@oiko/core";
+import { type Category, type CategoryKind, parseYen } from "@oiko/core";
 import { useEffect, useMemo, useState } from "react";
 import { type CategoryStyle, categoryStyles, ICON_CHOICES } from "../categoryStyle";
-import { errorMessage, parseAmount, yen } from "../format";
-import { useRevision } from "../revision";
+import { CategorySelect } from "../components/CategorySelect";
+import { Feedback } from "../components/Feedback";
+import { yen } from "../format";
+import { useRevision } from "../hooks/revision";
+import { type Run, useAction } from "../hooks/useAction";
+import { useData } from "../hooks/useData";
 import { useServices } from "../services";
-import { useData } from "../useData";
-import { CategorySelect } from "./TransactionsView";
 
 /** 大カテゴリの色とアイコンの編集 */
 function StyleEditor({
@@ -16,7 +18,7 @@ function StyleEditor({
 }: {
   cat: Category;
   current: CategoryStyle;
-  run: (f: () => Promise<unknown>) => Promise<void>;
+  run: Run;
   onClose: () => void;
 }) {
   const { repo } = useServices();
@@ -57,7 +59,9 @@ function StyleEditor({
           className="primary"
           data-testid="style-save"
           onClick={() =>
-            void run(() => repo.updateCategory(cat.id, { color, icon: icon || null })).then(onClose)
+            void run(() => repo.updateCategory(cat.id, { color, icon: icon || null })).then(
+              (ok) => ok && onClose(),
+            )
           }
         >
           保存
@@ -65,7 +69,9 @@ function StyleEditor({
         <button
           type="button"
           onClick={() =>
-            void run(() => repo.updateCategory(cat.id, { color: null, icon: null })).then(onClose)
+            void run(() => repo.updateCategory(cat.id, { color: null, icon: null })).then(
+              (ok) => ok && onClose(),
+            )
           }
         >
           既定に戻す
@@ -79,13 +85,13 @@ function StyleEditor({
 }
 
 /** 大カテゴリの月の予算。欄を離れるか Enter で保存し、空にすると予算なしになる */
-function BudgetInput({ cat, run }: { cat: Category; run: (f: () => Promise<unknown>) => Promise<void> }) {
+function BudgetInput({ cat, run }: { cat: Category; run: Run }) {
   const { repo } = useServices();
   const saved = cat.budget === null ? "" : cat.budget.toLocaleString("ja-JP");
   const [text, setText] = useState(saved);
   useEffect(() => setText(saved), [saved]);
   const save = () => {
-    const budget = text.trim() === "" ? null : parseAmount(text);
+    const budget = parseYen(text);
     if (budget === cat.budget) setText(saved);
     else void run(() => repo.updateCategory(cat.id, { budget }));
   };
@@ -121,7 +127,7 @@ function CategoryItem({
   siblings: Category[];
   all: Category[];
   style: (id: number | null) => CategoryStyle;
-  run: (f: () => Promise<unknown>) => Promise<void>;
+  run: Run;
 }) {
   const { repo } = useServices();
   const [name, setName] = useState<string | null>(null);
@@ -147,7 +153,7 @@ function CategoryItem({
           className="inline"
           onSubmit={(e) => {
             e.preventDefault();
-            void run(() => repo.updateCategory(cat.id, { name })).then(() => setName(null));
+            void run(() => repo.updateCategory(cat.id, { name })).then((ok) => ok && setName(null));
           }}
         >
           <input value={name} onChange={(e) => setName(e.target.value)} />
@@ -207,7 +213,9 @@ function CategoryItem({
             type="button"
             className="danger"
             onClick={() =>
-              void run(() => repo.deleteCategory(cat.id, moveTo ?? undefined)).then(() => setDeleting(false))
+              void run(() => repo.deleteCategory(cat.id, moveTo ?? undefined)).then(
+                (ok) => ok && setDeleting(false),
+              )
             }
           >
             削除する
@@ -218,14 +226,14 @@ function CategoryItem({
   );
 }
 
-function AddForm({ placeholder, onAdd }: { placeholder: string; onAdd: (name: string) => Promise<void> }) {
+function AddForm({ placeholder, onAdd }: { placeholder: string; onAdd: (name: string) => Promise<boolean> }) {
   const [name, setName] = useState("");
   return (
     <form
       className="inline add"
       onSubmit={(e) => {
         e.preventDefault();
-        void onAdd(name).then(() => setName(""));
+        void onAdd(name).then((ok) => ok && setName(""));
       }}
     >
       <input placeholder={placeholder} value={name} onChange={(e) => setName(e.target.value)} />
@@ -238,18 +246,9 @@ function AddForm({ placeholder, onAdd }: { placeholder: string; onAdd: (name: st
 
 export function CategoriesView() {
   const { repo } = useServices();
-  const { revision, bump } = useRevision();
+  const { revision } = useRevision();
+  const { result, run } = useAction();
   const cats = useData(() => repo.listCategories(), [revision]);
-  const [error, setError] = useState<string | null>(null);
-  const run = async (f: () => Promise<unknown>) => {
-    try {
-      setError(null);
-      await f();
-      bump();
-    } catch (e) {
-      setError(errorMessage(e));
-    }
-  };
   const all = useMemo(() => cats.data ?? [], [cats.data]);
   const style = useMemo(() => categoryStyles(all), [all]);
 
@@ -292,7 +291,7 @@ export function CategoriesView() {
   return (
     <section>
       <h1>カテゴリ</h1>
-      {error && <p className="error">{error}</p>}
+      <Feedback result={result} loadError={cats.error} />
       <div className="grid two">
         {tree("expense")}
         {tree("income")}

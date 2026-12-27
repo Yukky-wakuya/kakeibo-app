@@ -60,24 +60,3 @@ export function parseCsv(text: string): CsvRow[] {
   if (field !== "" || fields.length > 0 || fieldStarted) endRow();
   return rows;
 }
-
-export interface WriteCsvOptions {
-  /** 追加で引用符で囲む条件（区切り・引用符・改行を含む値は常に囲む） */
-  extraQuote?: (field: string) => boolean;
-  /** 行末（既定は LF） */
-  newline?: "\n" | "\r\n";
-}
-
-const MUST_QUOTE = /[",\r\n]/;
-
-export function writeCsv(rows: readonly (readonly string[])[], options: WriteCsvOptions = {}): string {
-  const nl = options.newline ?? "\n";
-  return rows
-    .map(
-      (row) =>
-        row
-          .map((f) => (MUST_QUOTE.test(f) || options.extraQuote?.(f) ? `"${f.replaceAll('"', '""')}"` : f))
-          .join(",") + nl,
-    )
-    .join("");
-}

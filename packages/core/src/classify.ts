@@ -1,4 +1,4 @@
-import type { Category, CategoryKind, ClassifiableCategory, UnclassifiedStore } from "./model";
+import { type Category, type ClassifiableCategory, categoryKindOf } from "./model";
 import type { CategoryClassifier, LedgerRepository } from "./ports";
 
 /** お店の表記ゆれ（全角・半角、大文字・小文字、空白）を吸収した、分類ルールのキー */
@@ -28,8 +28,6 @@ export interface ClassifyResult {
   withheld: number;
 }
 
-const kindOf = (s: UnclassifiedStore): CategoryKind => (s.kind === "income" ? "income" : "expense");
-
 /** 1 回の呼び出しで聞くお店の数 */
 const BATCH = 100;
 
@@ -52,12 +50,12 @@ export async function classifyUnknown(
   for (let i = 0; i < targets.length; i += BATCH) {
     const part = targets.slice(i, i + BATCH);
     const answers = await classifier.classify(
-      part.map((s) => ({ store: s.store, kind: kindOf(s) })),
+      part.map((s) => ({ store: s.store, kind: categoryKindOf(s.kind) })),
       categories,
     );
     const rules = part.map((s, n) => {
       const id = answers[n] ?? null;
-      const valid = id !== null && kindById.get(id) === kindOf(s);
+      const valid = id !== null && kindById.get(id) === categoryKindOf(s.kind);
       return { storeKey: s.storeKey, store: s.store, kind: s.kind, categoryId: valid ? id : null };
     });
     await repo.saveAiCategoryRules(rules);

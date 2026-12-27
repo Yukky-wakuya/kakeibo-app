@@ -1,0 +1,112 @@
+/* 合計の札と内訳の表 */
+
+.totals {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.total {
+  flex: 1;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.total span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.total strong {
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+
+.total.income strong,
+.total.plus strong {
+  color: var(--plus);
+}
+
+.total.minus strong {
+  color: var(--minus);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  gap: 16px;
+}
+
+.grid.two {
+  grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+}
+
+table.breakdown {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.breakdown th {
+  text-align: left;
+  font-weight: 400;
+  padding: 4px 8px 4px 0;
+  white-space: nowrap;
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.breakdown td {
+  padding: 4px 0;
+}
+
+.breakdown .bar {
+  width: 40%;
+  padding-right: 8px;
+}
+
+.breakdown .bar span {
+  display: block;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--accent);
+  opacity: 0.75;
+}
+
+.breakdown .ratio {
+  color: var(--muted);
+  font-size: 12px;
+  text-align: right;
+  width: 44px;
+}
+
+tr.sum th,
+tr.sum td {
+  border-top: 1px solid var(--line);
+  font-weight: 600;
+  padding-top: 6px;
+}
+
+.breakdown.accounts th,
+.breakdown.accounts td {
+  padding: 6px 8px 6px 0;
+}
+
+.breakdown.accounts thead th {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.breakdown.accounts .actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.breakdown.accounts .actions button + button {
+  margin-left: 4px;
+}

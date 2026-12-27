@@ -10,10 +10,10 @@ import {
   weeklyFacts,
   weeklyReport,
 } from "@oiko/core";
-import { errorMessage, localDate } from "./format";
+import { errorMessage, localDate } from "../format";
+import { claudeApiKey, hasSecret, slackPost } from "../platform/secrets";
+import { isTestDatabase } from "../services";
 import { aiSettings } from "./importFlow";
-import { claudeApiKey, hasSecret, slackPost } from "./platform/secrets";
-import { isTestDatabase } from "./services";
 import { isSyncing } from "./sync";
 
 export const reportKey = {

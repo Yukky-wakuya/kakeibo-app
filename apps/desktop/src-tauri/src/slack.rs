@@ -31,7 +31,13 @@ pub async fn slack_post(body: String) -> Result<(), String> {
         .body(body)
         .send()
         .await
-        .map_err(|e| if e.is_timeout() { "Slack から返事がありませんでした" } else { "Slack に接続できませんでした" })?;
+        .map_err(|e| {
+            if e.is_timeout() {
+                "Slack から返事がありませんでした"
+            } else {
+                "Slack に接続できませんでした"
+            }
+        })?;
     let status = response.status();
     if status.is_success() {
         return Ok(());
@@ -39,7 +45,9 @@ pub async fn slack_post(body: String) -> Result<(), String> {
     // no_service・channel_is_archived などの短い理由が返る
     let reason: String = response.text().await.unwrap_or_default().chars().take(100).collect();
     Err(match status.as_u16() {
-        403 | 404 | 410 => format!("Slack の Webhook が無効です。URL を登録し直してください（{status} {reason}）"),
+        403 | 404 | 410 => {
+            format!("Slack の Webhook が無効です。URL を登録し直してください（{status} {reason}）")
+        }
         _ => format!("Slack に送れませんでした（{status} {reason}）"),
     })
 }

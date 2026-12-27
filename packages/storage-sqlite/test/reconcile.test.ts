@@ -1,6 +1,5 @@
-import { linkOverlap, type NewReconcileRule, suggestOverlaps } from "@oiko/core";
+import { type LedgerRepository, linkOverlap, type NewReconcileRule, suggestOverlaps } from "@oiko/core";
 import { describe, expect, it } from "vitest";
-import type { SqliteLedgerRepository } from "../src/repository";
 import { importFixture, newRepo } from "./helpers";
 
 async function setup() {
@@ -25,7 +24,7 @@ async function setup() {
   };
 }
 
-async function confirmAll(repo: SqliteLedgerRepository, rule: Awaited<ReturnType<typeof setup>>["ruleA"]) {
+async function confirmAll(repo: LedgerRepository, rule: Awaited<ReturnType<typeof setup>>["ruleA"]) {
   for (const s of await suggestOverlaps(repo, rule)) {
     await linkOverlap(repo, {
       chargeIds: [s.charge.id],
@@ -36,7 +35,7 @@ async function confirmAll(repo: SqliteLedgerRepository, rule: Awaited<ReturnType
   }
 }
 
-const summary = async (repo: SqliteLedgerRepository, month: string) => repo.monthlySummary(month);
+const summary = async (repo: LedgerRepository, month: string) => repo.monthlySummary(month);
 
 describe("重なりの照合（002）", () => {
   it("金額の合計が一致する組み合わせを候補として示す", async () => {

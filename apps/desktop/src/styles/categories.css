@@ -1,0 +1,153 @@
+/* カテゴリの一覧・色とアイコン・予算の入力 */
+
+.cat-group {
+  margin-bottom: 10px;
+}
+
+.cat {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  padding: 4px 0;
+}
+
+.cat > .grow {
+  font-weight: 600;
+}
+
+.subs .cat > .grow {
+  font-weight: 400;
+}
+
+.cat.hidden > .grow {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.cat button {
+  padding: 1px 6px;
+  font-size: 12px;
+}
+
+.subs {
+  margin-left: 20px;
+  border-left: 2px solid var(--line);
+  padding-left: 10px;
+}
+
+.add {
+  margin-top: 4px;
+}
+
+.add input {
+  font-size: 12px;
+}
+
+.delete-box {
+  width: 100%;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  background: var(--warn-bg);
+  padding: 6px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.cat-icon {
+  display: inline-block;
+  width: 1.5em;
+  text-align: center;
+  margin-right: 4px;
+}
+
+.category-cell {
+  display: flex;
+  align-items: center;
+}
+
+.category-cell .cat-icon {
+  border-left: 3px solid transparent;
+  padding-left: 2px;
+}
+
+.cat-icon.big {
+  font-size: 20px;
+  width: 36px;
+  border-left: 4px solid transparent;
+}
+
+.swatch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 4px;
+}
+
+.swatch i {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+
+.style-box {
+  width: 100%;
+  background: #f8f7f3;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.style-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.style-row input[type="color"] {
+  width: 40px;
+  height: 28px;
+  padding: 0 2px;
+}
+
+.emoji-input {
+  width: 80px;
+}
+
+.emoji-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.cat .emoji-grid button {
+  font-size: 18px;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+}
+
+.emoji-grid button.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.budget-input {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.budget-input input {
+  width: 84px;
+  padding: 1px 6px;
+  text-align: right;
+  color: var(--ink);
+}

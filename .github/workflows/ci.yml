@@ -19,3 +19,24 @@ jobs:
       - run: pnpm check
       - run: pnpm test
       - run: pnpm --filter @oiko/desktop build
+      - run: node apps/desktop/e2e/sync-scripts.mjs
+
+  rust:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: apps/desktop/src-tauri
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            apps/desktop/src-tauri/target
+          key: rust-${{ runner.os }}-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}
+      # tauri::generate_context! が画面の出力先の存在を確かめるため、空のフォルダを用意する
+      - run: mkdir ../dist
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked

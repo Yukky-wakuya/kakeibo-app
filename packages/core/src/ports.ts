@@ -74,10 +74,8 @@ export interface CategoryUpdate {
   budget?: number | null;
 }
 
-/** 帳簿の保存先アダプターが実装する。 */
-export interface LedgerRepository {
-  migrate(): Promise<void>;
-
+/** 取り込みと、利用者が作った取込形式 */
+export interface ImportRepository {
   importEntries(input: {
     sourceKind: string;
     sourceLabel: string;
@@ -85,17 +83,27 @@ export interface LedgerRepository {
     entries: readonly NormalizedEntry[];
     errorCount: number;
   }): Promise<Omit<ImportSummary, "errors">>;
+  /** 新しい明細が入った最後の取り込みの日時（ISO 形式）。手入力は数えない */
+  lastImportAt(): Promise<string | null>;
+  listImportDefinitions(): Promise<StoredDefinition[]>;
+  /** 同じ id があれば置き換える */
+  saveImportDefinition(definition: StoredDefinition): Promise<void>;
+  deleteImportDefinition(id: string): Promise<void>;
+}
 
+/** 取引の閲覧・編集と集計 */
+export interface TransactionRepository {
   listTransactions(filter: TransactionFilter): Promise<LedgerRow[]>;
   countTransactions(filter: TransactionFilter): Promise<number>;
   updateTransaction(id: number, patch: TransactionPatch): Promise<void>;
   monthlySummary(month: string): Promise<MonthlySummary>;
   /** 両端の日を含む期間の集計（YYYY-MM-DD） */
   periodSummary(from: string, to: string): Promise<PeriodSummary>;
-  /** 新しい明細が入った最後の取り込みの日時（ISO 形式）。手入力は数えない */
-  lastImportAt(): Promise<string | null>;
   listMonths(): Promise<string[]>;
+}
 
+/** 口座と残高 */
+export interface AccountRepository {
   listAccounts(): Promise<Account[]>;
   /** 名前は前後の空白を除く。空・同じ名前は失敗する */
   createAccount(name: string): Promise<number>;
@@ -107,38 +115,27 @@ export interface LedgerRepository {
   /** 口座の基準（asOf の日の終わりの残高）を登録・置き換える */
   setAccountBalance(accountId: number, asOf: string, amount: number): Promise<void>;
   clearAccountBalance(accountId: number): Promise<void>;
+}
 
+/** カテゴリ（色・アイコン・予算を含む） */
+export interface CategoryRepository {
   listCategories(): Promise<Category[]>;
   createCategory(input: NewCategory): Promise<number>;
   updateCategory(id: number, update: CategoryUpdate): Promise<void>;
   /** 取引が紐づく場合は moveToId が必須 */
   deleteCategory(id: number, moveToId?: number): Promise<void>;
+}
 
-  listReconcileRules(): Promise<ReconcileRule[]>;
-  createReconcileRule(rule: NewReconcileRule): Promise<number>;
-  updateReconcileRule(id: number, rule: NewReconcileRule): Promise<void>;
-  /** ルールで作った組は残る */
-  deleteReconcileRule(id: number): Promise<void>;
-
-  listLinks(kind?: LinkKind): Promise<Link[]>;
-  /** 既に別の組に属する取引を含む場合は失敗する。transfer 以外は 2 件以上が必要 */
-  createLink(link: NewLink): Promise<number>;
-  deleteLink(id: number): Promise<void>;
-  setLinkCountedRole(id: number, role: string): Promise<void>;
-
-  listImportDefinitions(): Promise<StoredDefinition[]>;
-  /** 同じ id があれば置き換える */
-  saveImportDefinition(definition: StoredDefinition): Promise<void>;
-  deleteImportDefinition(id: string): Promise<void>;
-  /** カテゴリのない取引（batchId を指定すればその取り込みの分だけ）に、同じお店の過去の取引で最も多いカテゴリを付け、件数を返す */
-  fillCategoriesFromHistory(batchId?: number): Promise<number>;
-
+/** お店ごとの分類ルール */
+export interface ClassificationRepository {
   listCategoryRules(): Promise<CategoryRule[]>;
   /** AI の答えを保存する。利用者が決めたルールは上書きしない */
   saveAiCategoryRules(rules: readonly AiCategoryRule[]): Promise<void>;
   deleteCategoryRule(storeKey: string, kind: CategoryRule["kind"]): Promise<void>;
   /** カテゴリのない取引に分類ルールを適用し、件数を返す */
   applyCategoryRules(): Promise<number>;
+  /** カテゴリのない取引（batchId を指定すればその取り込みの分だけ）に、同じお店の過去の取引で最も多いカテゴリを付け、件数を返す */
+  fillCategoriesFromHistory(batchId?: number): Promise<number>;
   /** カテゴリも分類ルールもないお店（振替の組に入った取引は除く） */
   listUnclassifiedStores(): Promise<UnclassifiedStore[]>;
   /**
@@ -146,11 +143,20 @@ export interface LedgerRepository {
    * AI のルールで付いていた取引もそろえる。null ならルールを消す。ほかに変えた件数を返す
    */
   assignCategory(transactionId: number, categoryId: number | null): Promise<number>;
+}
 
-  /** 秘密でない設定値 */
-  getSetting(key: string): Promise<string | null>;
-  setSetting(key: string, value: string): Promise<void>;
-
+/** 照合・重複・振替の組と、そのルール */
+export interface LinkRepository {
+  listReconcileRules(): Promise<ReconcileRule[]>;
+  createReconcileRule(rule: NewReconcileRule): Promise<number>;
+  updateReconcileRule(id: number, rule: NewReconcileRule): Promise<void>;
+  /** ルールで作った組は残る */
+  deleteReconcileRule(id: number): Promise<void>;
+  listLinks(kind?: LinkKind): Promise<Link[]>;
+  /** 既に別の組に属する取引を含む場合は失敗する。transfer 以外は 2 件以上が必要 */
+  createLink(link: NewLink): Promise<number>;
+  deleteLink(id: number): Promise<void>;
+  setLinkCountedRole(id: number, role: string): Promise<void>;
   listTransferRules(): Promise<TransferRule[]>;
   /** 作成後すぐに適用する */
   createTransferRule(rule: NewTransferRule): Promise<number>;
@@ -158,4 +164,22 @@ export interface LedgerRepository {
   deleteTransferRule(id: number): Promise<void>;
   /** まだ組に属していない取引にルールを適用し、振替にした件数を返す */
   applyTransferRules(): Promise<number>;
+}
+
+/** 秘密でない設定値 */
+export interface SettingsRepository {
+  getSetting(key: string): Promise<string | null>;
+  setSetting(key: string, value: string): Promise<void>;
+}
+
+/** 帳簿の保存先アダプターが実装する。 */
+export interface LedgerRepository
+  extends ImportRepository,
+    TransactionRepository,
+    AccountRepository,
+    CategoryRepository,
+    ClassificationRepository,
+    LinkRepository,
+    SettingsRepository {
+  migrate(): Promise<void>;
 }

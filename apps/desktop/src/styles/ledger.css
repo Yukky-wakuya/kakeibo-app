@@ -1,0 +1,106 @@
+/* 取引の表 */
+
+table.ledger {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.ledger th,
+.ledger td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.ledger th {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 600;
+  background: #faf9f6;
+  position: sticky;
+  top: -20px;
+}
+
+.ledger tr.excluded td {
+  color: var(--muted);
+  background: #fbfaf8;
+}
+
+.ledger td.date {
+  white-space: nowrap;
+}
+
+.ledger select {
+  max-width: 190px;
+}
+
+.ledger .store {
+  max-width: 280px;
+}
+
+.ledger .store .sub {
+  color: var(--muted);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ledger .memo {
+  max-width: 160px;
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+
+.ledger .account {
+  font-size: 12px;
+  max-width: 180px;
+}
+
+.amount {
+  text-align: right !important;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.amount.plus {
+  color: var(--plus);
+}
+
+.amount.minus {
+  color: var(--ink);
+}
+
+.center {
+  text-align: center !important;
+}
+
+.kind {
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #eceae4;
+  white-space: nowrap;
+}
+
+.kind.income {
+  background: var(--accent-soft);
+  color: var(--plus);
+}
+
+.kind.payment {
+  background: #f3e9e6;
+  color: var(--minus);
+}
+
+.pager {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  margin-top: 12px;
+}

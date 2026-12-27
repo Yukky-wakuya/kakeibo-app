@@ -1,5 +1,5 @@
 /** 1 対 1 の組（重複・振替）の探索（純粋関数） */
-import { dayNumber } from "./reconcile";
+import { dayNumber } from "./dates";
 
 export interface PairItem {
   id: number;
