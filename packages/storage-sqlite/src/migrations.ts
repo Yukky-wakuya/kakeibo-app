@@ -137,4 +137,23 @@ export const MIGRATIONS: readonly string[] = [
     amount INTEGER NOT NULL
   );
   `,
+  // 009: お店の分類ルール（category_id が NULL = AI が判断できなかった）と、秘密でない設定
+  `
+  CREATE TABLE category_rules (
+    store_key TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('payment', 'income')),
+    store TEXT NOT NULL,
+    category_id INTEGER REFERENCES categories(id),
+    origin TEXT NOT NULL CHECK (origin IN ('user', 'ai')),
+    PRIMARY KEY (store_key, kind)
+  );
+  CREATE TABLE settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
+  `,
+  // 011: 大カテゴリの月の予算（円。NULL = 予算なし）
+  `
+  ALTER TABLE categories ADD COLUMN budget INTEGER;
+  `,
 ];

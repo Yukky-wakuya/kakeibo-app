@@ -116,6 +116,14 @@ expect(
   "付け替えた取引が 11 月の「サブスク」に ¥3,610",
 );
 
+// 手で決めた分類が固定される（009）
+await page.click('[data-page="ai"]');
+await page.waitForSelector(
+  '[data-testid="rule-list"] tr:has-text("AI SERVICE"):has-text("サブスク"):has-text("あなた")',
+);
+expect(true, "手で付け替えたお店が分類ルールとして固定される");
+await shot("5b-ai");
+
 // 照合（002）: 通販の明細とカードの請求を結びつける
 await page.click('[data-page="import"]');
 await page.setInputFiles('[data-testid="import-input"]', overlapFixture);
@@ -312,6 +320,81 @@ await page.fill('input[type="search"]', "e2eテスト店");
 await page.waitForSelector('tr:has-text("e2eテスト店"):has-text("e2e新口座")');
 expect(true, "削除した口座の取引は移動先の口座に移る");
 await shot("15-accounts-delete");
+
+// 自動取得（010）: 画面だけ確かめる（外部のサイトには接続しない）
+await page.click('[data-page="sync"]');
+await page.waitForSelector('[data-testid="sync-rakuten-bank"]');
+expect(
+  (await page.locator('[data-testid="sync-rakuten-card"] button:has-text("画面を開いて取得")').count()) === 1,
+  "自動取得の画面に楽天銀行・楽天カードが出る",
+);
+await shot("16-sync");
+
+// 月の予算（011）: 今月の支出より小さい予算を決めると、ダッシュボードに超過が出る
+await page.click('[data-page="dashboard"]');
+await page.waitForSelector(`.totals[data-month="${thisMonth}"]`);
+await page.waitForSelector(".pie-legend li");
+const topName = (await page.textContent(".pie-legend li")) ?? "";
+await page.click('[data-page="categories"]');
+await page.waitForSelector(".cat-group");
+const names = await page.locator(".cat-group > .cat > .grow").allTextContents();
+const spentName = names.find((n) => topName.includes(n));
+const budgetCell = page.locator(
+  `.cat-group:has(> .cat .grow:text-is("${spentName}")) > .cat [data-testid="budget-input"]`,
+);
+await budgetCell.fill("1,000");
+await budgetCell.press("Enter");
+await page.waitForSelector('[data-testid="budget-total"]:has-text("¥1,000")');
+await shot("17-budget");
+await page.click('[data-page="dashboard"]');
+await page.waitForSelector('[data-testid="budget-list"] li:has-text("超過")');
+const budgetText = await page.textContent('[data-testid="budget-list"] li');
+expect(
+  budgetText?.includes("¥234 超過") && budgetText.includes("¥1,234 / ¥1,000"),
+  `予算 1,000 円に対する超過が出る（${budgetText}）`,
+);
+await shot("18-dashboard-budget");
+
+// 左の一覧の並べ替え（011）
+const navOrder = () => page.locator("[data-page]").evaluateAll((els) => els.map((e) => e.dataset.page));
+expect(
+  (await navOrder()).slice(0, 6).join() === "dashboard,transactions,summary,categories,charts,accounts",
+  "左の一覧の初期の並び",
+);
+const chartsBox = await page.locator('[data-page="charts"]').boundingBox();
+const txBox = await page.locator('[data-page="transactions"]').boundingBox();
+await page.mouse.move(chartsBox.x + 30, chartsBox.y + chartsBox.height / 2);
+await page.mouse.down();
+await page.mouse.move(txBox.x + 30, txBox.y + txBox.height / 2 - 6, { steps: 8 });
+await shot("19-nav-drag");
+await page.mouse.up();
+expect((await navOrder()).slice(0, 3).join() === "dashboard,charts,transactions", "ドラッグで並べ替えられる");
+expect(
+  (await page.getAttribute('[data-page="dashboard"]', "class"))?.includes("active"),
+  "ドラッグしただけでは画面が切り替わらない",
+);
+await page.locator('[data-page="charts"]').press("Alt+ArrowDown");
+await page.reload();
+await page.waitForSelector(".sidebar");
+expect(
+  (await navOrder()).slice(0, 3).join() === "dashboard,transactions,charts",
+  "キーボードでも動かせて、並びは開き直しても残る",
+);
+
+// 週間レポート（012）: 画面と本文だけ確かめる（テスト用の DB では AI にも Slack にも接続しない）
+await page.click('[data-page="report"]');
+await page.fill("#slack-url", "https://example.com/services/T0/B0/x");
+await page.press("#slack-url", "Enter");
+await page.waitForSelector('[data-testid="report-message"]:has-text("hooks.slack.com")');
+expect(true, "Slack の Webhook 以外の URL は登録できない");
+await page.click('[data-testid="report-this-week"]');
+await page.waitForSelector('[data-testid="report-draft"]');
+const draftText = await page.textContent('[data-testid="report-draft"]');
+expect(
+  draftText?.includes("支出 ¥1,234") && draftText.includes("¥234 超過") && draftText.includes("e2eテスト店"),
+  "今週のレポートに支出・予算の超過・大きな支出が出る",
+);
+await shot("20-report");
 
 await page.goto(`${base.origin}/`);
 await browser.close();

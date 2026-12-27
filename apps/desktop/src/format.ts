@@ -13,3 +13,15 @@ export function monthRange(month: string): { from: string; to: string } {
   const last = new Date(y, m, 0).getDate();
   return { from: `${month}-01`, to: `${month}-${String(last).padStart(2, "0")}` };
 }
+
+/** 入力された金額（カンマ・全角数字・¥ を許す）を整数にする。整数でなければ NaN */
+export function parseAmount(text: string): number {
+  const s = text
+    .replace(/[０-９－]/g, (c) => (c === "－" ? "-" : String.fromCharCode(c.charCodeAt(0) - 0xfee0)))
+    .replace(/[,，¥￥\s円]/g, "");
+  return /^-?\d+$/.test(s) ? Number(s) : Number.NaN;
+}
+
+/** 利用者の時刻での日付（YYYY-MM-DD） */
+export const localDate = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;

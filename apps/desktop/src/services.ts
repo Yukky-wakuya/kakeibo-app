@@ -14,6 +14,9 @@ function databasePath(): string {
   return name && /^[a-z0-9-]+$/.test(name) ? `sqlite:oiko-${name}.db` : "sqlite:oiko.db";
 }
 
+/** 自動テスト用の DB で動いているか（AI や外部サイトには接続しない） */
+export const isTestDatabase = () => databasePath() !== "sqlite:oiko.db";
+
 let instance: Promise<Services> | null = null;
 
 /** 1 度だけ組み立てる（React StrictMode で effect が 2 回走ってもマイグレーションを重ねて実行しない） */

@@ -1,3 +1,11 @@
+export { budgetStatus } from "./budget";
+export {
+  type ClassifyResult,
+  classifiableCategories,
+  classifyUnknown,
+  isPersonalTransfer,
+  storeKey,
+} from "./classify";
 export { assignOccurrences, computeContentKey } from "./identity";
 export { importFile, UnsupportedFormatError } from "./importService";
 export {
@@ -31,3 +39,11 @@ export {
   overlapPool,
   suggestOverlaps,
 } from "./reconcileService";
+export {
+  addDays,
+  dueWeek,
+  previousWeek,
+  weeklyFacts,
+  weeklyReport,
+  weekOf,
+} from "./report";

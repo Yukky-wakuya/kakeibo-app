@@ -2,8 +2,11 @@ import type {
   Account,
   AccountBalance,
   AccountUsage,
+  AiCategoryRule,
   Category,
   CategoryKind,
+  CategoryRule,
+  ClassifiableCategory,
   ImportSummary,
   LedgerRow,
   Link,
@@ -14,11 +17,15 @@ import type {
   NewTransferRule,
   NormalizedEntry,
   ParseResult,
+  PeriodSummary,
   ReconcileRule,
+  Report,
   StoredDefinition,
   TransactionFilter,
   TransactionPatch,
   TransferRule,
+  UnclassifiedStore,
+  WeeklyFacts,
 } from "./model";
 
 /** 取込元アダプターが実装する。新しい取込元はこれを実装するだけで追加できる。 */
@@ -28,6 +35,25 @@ export interface Importer {
   /** ファイルの内容がこの形式かどうかを判定する */
   canParse(bytes: Uint8Array): boolean;
   parse(bytes: Uint8Array): Promise<ParseResult>;
+}
+
+/** お店をカテゴリに分類する外部サービス（AI）のアダプターが実装する。 */
+export interface CategoryClassifier {
+  /** stores と同じ順・同じ長さで、カテゴリの id（判断できなければ null）を返す */
+  classify(
+    stores: readonly { store: string; kind: CategoryKind }[],
+    categories: readonly ClassifiableCategory[],
+  ): Promise<(number | null)[]>;
+}
+
+/** 週間レポートのコメントを書く外部サービス（AI）のアダプターが実装する。 */
+export interface ReportWriter {
+  comment(facts: WeeklyFacts): Promise<string>;
+}
+
+/** 通知先のアダプターが実装する。 */
+export interface Notifier {
+  send(report: Report): Promise<void>;
 }
 
 export interface NewCategory {
@@ -44,6 +70,8 @@ export interface CategoryUpdate {
   color?: string | null;
   /** 絵文字。null で既定のアイコンに戻す（大カテゴリのみ） */
   icon?: string | null;
+  /** 月の予算（1 円以上の整数）。null で予算なし（支出の大カテゴリのみ） */
+  budget?: number | null;
 }
 
 /** 帳簿の保存先アダプターが実装する。 */
@@ -62,6 +90,10 @@ export interface LedgerRepository {
   countTransactions(filter: TransactionFilter): Promise<number>;
   updateTransaction(id: number, patch: TransactionPatch): Promise<void>;
   monthlySummary(month: string): Promise<MonthlySummary>;
+  /** 両端の日を含む期間の集計（YYYY-MM-DD） */
+  periodSummary(from: string, to: string): Promise<PeriodSummary>;
+  /** 新しい明細が入った最後の取り込みの日時（ISO 形式）。手入力は数えない */
+  lastImportAt(): Promise<string | null>;
   listMonths(): Promise<string[]>;
 
   listAccounts(): Promise<Account[]>;
@@ -98,8 +130,26 @@ export interface LedgerRepository {
   /** 同じ id があれば置き換える */
   saveImportDefinition(definition: StoredDefinition): Promise<void>;
   deleteImportDefinition(id: string): Promise<void>;
-  /** 取り込んだ取引のうちカテゴリのないものに、同じお店の過去の取引で最も多いカテゴリを付け、件数を返す */
-  fillCategoriesFromHistory(batchId: number): Promise<number>;
+  /** カテゴリのない取引（batchId を指定すればその取り込みの分だけ）に、同じお店の過去の取引で最も多いカテゴリを付け、件数を返す */
+  fillCategoriesFromHistory(batchId?: number): Promise<number>;
+
+  listCategoryRules(): Promise<CategoryRule[]>;
+  /** AI の答えを保存する。利用者が決めたルールは上書きしない */
+  saveAiCategoryRules(rules: readonly AiCategoryRule[]): Promise<void>;
+  deleteCategoryRule(storeKey: string, kind: CategoryRule["kind"]): Promise<void>;
+  /** カテゴリのない取引に分類ルールを適用し、件数を返す */
+  applyCategoryRules(): Promise<number>;
+  /** カテゴリも分類ルールもないお店（振替の組に入った取引は除く） */
+  listUnclassifiedStores(): Promise<UnclassifiedStore[]>;
+  /**
+   * 利用者が取引のカテゴリを決める。お店の分類ルールとして覚え、同じお店の未分類の取引と、
+   * AI のルールで付いていた取引もそろえる。null ならルールを消す。ほかに変えた件数を返す
+   */
+  assignCategory(transactionId: number, categoryId: number | null): Promise<number>;
+
+  /** 秘密でない設定値 */
+  getSetting(key: string): Promise<string | null>;
+  setSetting(key: string, value: string): Promise<void>;
 
   listTransferRules(): Promise<TransferRule[]>;
   /** 作成後すぐに適用する */

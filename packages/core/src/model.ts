@@ -62,6 +62,8 @@ export interface Category {
   color: string | null;
   /** 絵文字のアイコン。null なら既定のアイコン */
   icon: string | null;
+  /** 月の予算（円）。支出の大カテゴリだけが持つ。null なら予算なし */
+  budget: number | null;
 }
 
 /** 口座を使っているものの件数（削除の確認に使う） */
@@ -147,13 +149,16 @@ export interface AmountByKey {
   amount: number;
 }
 
-export interface MonthlySummary {
-  month: string;
+export interface PeriodSummary {
   income: number;
   expense: number;
   balance: number;
   expenseByCategory: AmountByKey[];
   expenseBySubcategory: AmountByKey[];
+}
+
+export interface MonthlySummary extends PeriodSummary {
+  month: string;
 }
 
 export interface TransactionPatch {
@@ -235,3 +240,74 @@ export interface TransferRule {
 }
 
 export type NewTransferRule = Omit<TransferRule, "id">;
+
+// ---------- 分類ルール（009） ----------
+
+/** お店を分類できる取引の種類 */
+export type ClassifiableKind = "payment" | "income";
+
+/** 「お店 → カテゴリ」の固定の分類 */
+export interface CategoryRule {
+  storeKey: string;
+  /** 表示用のお店の名前 */
+  store: string;
+  kind: ClassifiableKind;
+  /** null なら AI が判断できなかったお店（もう一度は聞かない） */
+  categoryId: number | null;
+  origin: "user" | "ai";
+}
+
+export type AiCategoryRule = Omit<CategoryRule, "origin">;
+
+/** カテゴリも分類ルールもないお店 */
+export interface UnclassifiedStore {
+  storeKey: string;
+  store: string;
+  kind: ClassifiableKind;
+}
+
+/** 分類先として AI に見せるカテゴリ */
+export interface ClassifiableCategory {
+  id: number;
+  kind: CategoryKind;
+  /** 「食費 / 食料品」の形 */
+  label: string;
+}
+
+// ---------- 予算・週間レポート（011・012） ----------
+
+export interface BudgetStatus {
+  categoryId: number;
+  name: string;
+  budget: number;
+  spent: number;
+  /** 予算の残り。超えていればマイナス */
+  rest: number;
+}
+
+/** 両端を含む期間（YYYY-MM-DD） */
+export interface Period {
+  from: string;
+  to: string;
+}
+
+export interface WeeklyFacts extends Period {
+  /** 集計に入る収入・支出の件数 */
+  count: number;
+  income: number;
+  expense: number;
+  /** 7 日前の同じ長さの期間 */
+  previousIncome: number;
+  previousExpense: number;
+  categories: { name: string; amount: number; previous: number }[];
+  /** 期間の最終日を含む月の、最終日までの使用状況 */
+  budgets: BudgetStatus[];
+  largest: { date: string; store: string; amount: number }[];
+}
+
+/** 通知先に送る文章 */
+export interface Report {
+  title: string;
+  /** 空行で段落を区切った、書式なしの文章 */
+  body: string;
+}

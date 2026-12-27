@@ -21,6 +21,9 @@ packages/core              ドメイン型・ポート・サービス（純粋 T
 packages/csv-kit           文字コード判別・CSV 読み書き（汎用）
 packages/adapter-zaim-csv  Zaim CSV → 正規化明細（Importer）
 packages/adapter-mapped-csv 定義（JSON）で銀行・カードの CSV を読む Importer と同梱の定義
+packages/adapter-claude    CategoryClassifier・ReportWriter の Claude API 実装（公式 SDK）
+packages/adapter-slack     Notifier の Slack 実装（Incoming Webhook）
+packages/adapter-rakuten-web 楽天のサイトの自動操作で「次に何をするか」を決める純粋関数（Pilot）
 packages/storage-sqlite    LedgerRepository の SQLite 実装（SqlDriver 経由）
 apps/desktop               Tauri 2 + React。アダプターの組み立ては src/services.ts のみ
 ```
@@ -36,7 +39,8 @@ apps/desktop               Tauri 2 + React。アダプターの組み立ては s
   「集計に入るか」は `isCounted(row)` で判定する。
 - **重複・振替（004）**: 同じ組の仕組みに `duplicate`（first / second）と `transfer`（out / in、集計に使う役割は
   `none`）を追加。探索は `packages/core/src/pairing.ts`。片側だけの振替は振替ルールが作る 1 件の組（`link_sources`）。
-- **書き出し・Zaim API（005）は 008 で削除した**。`sync_links` テーブルは残るが使わない。Rust 側は SQL プラグインの登録のみ。
+- **書き出し・Zaim API（005）は 008 で削除した**。`sync_links` テーブルは残るが使わない。Rust 側は SQL・自動起動プラグインの登録、
+  資格情報ストア（`secrets.rs`）、楽天を開く専用の窓（`sync/`）だけを受け持つ。
 - **ダッシュボード（007）**: 起動時の画面。手入力は core の `addManualTransaction` が取込元 `manual` の生明細として
   `importEntries` に渡す（`raw_entries` の不変性を保つ）。口座の残高は `account_balances` の基準 + 基準日より後の取引
   （入金先 +、支払元 −、重複の組の集計外の側は除く）。カテゴリの色・アイコンは大カテゴリに保存し、既定値は
@@ -46,6 +50,20 @@ apps/desktop               Tauri 2 + React。アダプターの組み立ては s
 - **取込形式（003）**: CSV の形式追加はまず定義（`MappingDefinition`）で足りないか考える。同梱の定義は
   `packages/adapter-mapped-csv/src/presets.ts`、利用者の定義は `import_definitions` に JSON で保存し、
   `apps/desktop/src/importers.ts` で組み立てる（判別順: Zaim → 利用者 → 同梱）。
+- **AI 分類（009）**: 分類の順は 分類ルール（`category_rules`）→ 過去の取引 → AI。AI の答えも「判断できない」
+  （`category_id` が NULL）もルールとして固定し、同じお店を二度聞かない。取引のカテゴリを画面で変えるときは
+  `updateTransaction` ではなく `assignCategory` を使う（ルールを覚えるため）。秘密でない設定は `settings` に置く。
+- **自動取得（010）**: `apps/desktop/src/sync.ts` が専用の窓を動かし、届いた CSV を手動と同じ `importAndClassify` に渡す。
+  押してよいボタンは `src-tauri/src/sync/snapshot.js` の規則だけ。パスワードは Rust だけが読み、画面側へ渡さない。
+  パスワードの送信は 1 回の実行で 1 度だけ（口座のロックを防ぐ）。追加の認証を突破する処理は入れない。
+  スクリプトの確認は `node apps/desktop/e2e/sync-scripts.mjs`。サイトの変更で止まったときはまず snapshot.js を直す。
+
+- **予算・並び（011）**: 予算は支出の大カテゴリの `categories.budget`（毎月同じ額）。使用状況は core の `budgetStatus`。
+  左の一覧の並びは `settings` の `nav.order`。画面を足すときは `App.tsx` の `PAGES` に加えるだけでよい。ドラッグは
+  ポインターイベントで作る（WebView2 では Tauri のファイルドロップが HTML5 のドラッグを横取りする）。
+- **週間レポート（012）**: 判定・集計・本文は `packages/core/src/report.ts`、送信の記録は `apps/desktop/src/report.ts`。
+  数字はコードが書き、AI はコメントだけを書く。Slack への POST は Rust（`slack.rs`）が行い、Webhook の URL は画面側へ渡さない。
+  通知先を増やすときは `Notifier` を実装したパッケージを足す。
 
 ## 規約
 

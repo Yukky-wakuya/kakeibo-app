@@ -1,7 +1,7 @@
 import type { Category, CategoryKind } from "@oiko/core";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { type CategoryStyle, categoryStyles, ICON_CHOICES } from "../categoryStyle";
-import { errorMessage } from "../format";
+import { errorMessage, parseAmount, yen } from "../format";
 import { useRevision } from "../revision";
 import { useServices } from "../services";
 import { useData } from "../useData";
@@ -78,6 +78,38 @@ function StyleEditor({
   );
 }
 
+/** 大カテゴリの月の予算。欄を離れるか Enter で保存し、空にすると予算なしになる */
+function BudgetInput({ cat, run }: { cat: Category; run: (f: () => Promise<unknown>) => Promise<void> }) {
+  const { repo } = useServices();
+  const saved = cat.budget === null ? "" : cat.budget.toLocaleString("ja-JP");
+  const [text, setText] = useState(saved);
+  useEffect(() => setText(saved), [saved]);
+  const save = () => {
+    const budget = text.trim() === "" ? null : parseAmount(text);
+    if (budget === cat.budget) setText(saved);
+    else void run(() => repo.updateCategory(cat.id, { budget }));
+  };
+  return (
+    <label className="budget-input">
+      予算
+      <input
+        inputMode="numeric"
+        placeholder="なし"
+        value={text}
+        aria-label={`${cat.name}の月の予算（円）`}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={save}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.currentTarget.blur();
+          if (e.key === "Escape") setText(saved);
+        }}
+        data-testid="budget-input"
+      />
+      円
+    </label>
+  );
+}
+
 function CategoryItem({
   cat,
   siblings,
@@ -139,6 +171,7 @@ function CategoryItem({
             </button>
           )}
           <span className="grow">{cat.name}</span>
+          {isTop && cat.kind === "expense" && <BudgetInput cat={cat} run={run} />}
           <button type="button" onClick={() => swap(-1)} disabled={idx <= 0}>
             ↑
           </button>
@@ -225,6 +258,12 @@ export function CategoriesView() {
     return (
       <div className="card">
         <h2>{kind === "expense" ? "支出のカテゴリ" : "収入のカテゴリ"}</h2>
+        {kind === "expense" && (
+          <p className="hint" data-testid="budget-total">
+            月の予算の合計: {yen(tops.reduce((a, t) => a + (t.budget ?? 0), 0))}
+            （毎月同じ額です。内訳の支出も大カテゴリの予算に数えます）
+          </p>
+        )}
         {tops.map((t) => {
           const subs = all.filter((c) => c.parentId === t.id);
           return (

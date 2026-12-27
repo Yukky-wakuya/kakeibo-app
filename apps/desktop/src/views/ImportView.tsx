@@ -1,14 +1,10 @@
-import { type ImportSummary, importFile } from "@oiko/core";
 import { useState } from "react";
 import { errorMessage } from "../format";
-import { loadImporters } from "../importers";
+import { type ImportOutcome, importAndClassify } from "../importFlow";
 import { useRevision } from "../revision";
 import { useServices } from "../services";
 
-type Result = { fileName: string } & (
-  | { ok: true; summary: ImportSummary & { sourceLabel: string; categorized: number } }
-  | { ok: false; message: string }
-);
+type Result = { fileName: string } & ({ ok: true; summary: ImportOutcome } | { ok: false; message: string });
 
 export function ImportView() {
   const { repo } = useServices();
@@ -22,21 +18,13 @@ export function ImportView() {
     const list = Array.from(files);
     setBusy(true);
     const out: Result[] = [];
-    const importers = await loadImporters(repo).catch((e: unknown) => {
-      setResults((prev) => [{ fileName: "取込形式", ok: false, message: errorMessage(e) }, ...prev]);
-      return null;
-    });
-    if (!importers) {
-      setBusy(false);
-      return;
-    }
     for (const file of list) {
       try {
         const bytes = new Uint8Array(await file.arrayBuffer());
         out.push({
           fileName: file.name,
           ok: true,
-          summary: await importFile(importers, repo, file.name, bytes),
+          summary: await importAndClassify(repo, file.name, bytes),
         });
       } catch (e) {
         out.push({ fileName: file.name, ok: false, message: errorMessage(e) });
@@ -53,7 +41,8 @@ export function ImportView() {
       <p className="hint">
         Zaim・楽天カード・楽天銀行の CSV や、「取込形式」で登録した銀行・カードの CSV（UTF-8 / Shift_JIS）を
         選んでください。形式は自動で判別します。同じファイルや期間の重なるファイルを何度取り込んでも、取引は
-        二重になりません。カテゴリのない明細には、同じお店の過去の取引で最も多いカテゴリを付けます。
+        二重になりません。カテゴリのない明細には、同じお店の過去の分類を付け、初めてのお店だけ AI
+        に聞きます（「AI 分類」で設定）。
       </p>
       <label className={busy ? "dropzone busy" : "dropzone"}>
         <input
@@ -80,7 +69,13 @@ export function ImportView() {
                   {r.summary.sourceLabel}: 新規 {r.summary.newCount} 件 / 既存 {r.summary.existingCount} 件 /
                   エラー {r.summary.errorCount} 件
                   {r.summary.categorized > 0 && ` / カテゴリを補った ${r.summary.categorized} 件`}
+                  {r.summary.ai &&
+                    r.summary.ai.asked > 0 &&
+                    ` / AI がお店 ${r.summary.ai.asked} 件中 ${r.summary.ai.decided} 件を分類`}
                 </span>
+                {r.summary.aiError && (
+                  <span className="errors">AI の分類はできませんでした: {r.summary.aiError}</span>
+                )}
                 {r.summary.errors.length > 0 && (
                   <ul className="errors">
                     {r.summary.errors.slice(0, 20).map((e) => (
