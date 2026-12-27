@@ -1,9 +1,10 @@
 import type { AmountByKey } from "@oiko/core";
 import { useEffect, useState } from "react";
-import { yen } from "../format";
-import { useRevision } from "../revision";
+import { Feedback } from "../components/Feedback";
+import { monthLabel, yen } from "../format";
+import { useRevision } from "../hooks/revision";
+import { useData } from "../hooks/useData";
 import { useServices } from "../services";
-import { useData } from "../useData";
 
 function Breakdown({ title, items, total }: { title: string; items: AmountByKey[]; total: number }) {
   const max = Math.max(1, ...items.map((i) => Math.abs(i.amount)));
@@ -50,12 +51,13 @@ export function SummaryView() {
         <select value={month} onChange={(e) => setMonth(e.target.value)} data-testid="summary-month">
           {months.data?.map((m) => (
             <option key={m} value={m}>
-              {m.replace("-", "年")}月
+              {monthLabel(m)}
             </option>
           ))}
         </select>
         <span className="hint">「集計に含めない」取引・振替・残高調整は除外しています</span>
       </div>
+      <Feedback loadError={months.error ?? summary.error} />
       {!s ? (
         <p className="empty">取引がありません。</p>
       ) : (

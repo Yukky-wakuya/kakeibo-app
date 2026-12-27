@@ -1,12 +1,12 @@
 import { addDays, type NormalizedEntry, previousWeek } from "@oiko/core";
 import { createLedgerRepository } from "@oiko/storage-sqlite";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { NodeSqliteDriver } from "../../../packages/storage-sqlite/src/nodeDriver";
-import { localDate } from "./format";
+import { NodeSqliteDriver } from "../../../../packages/storage-sqlite/src/nodeDriver";
+import { localDate } from "../format";
 import { reportDue, reportKey } from "./report";
 
 const env = vi.hoisted(() => ({ posts: [] as string[], fail: false, syncing: false, saved: true }));
-vi.mock("./platform/secrets", () => ({
+vi.mock("../platform/secrets", () => ({
   claudeApiKey: async () => null,
   hasSecret: async () => env.saved,
   slackPost: async (json: string) => {
@@ -14,7 +14,7 @@ vi.mock("./platform/secrets", () => ({
     env.posts.push(json);
   },
 }));
-vi.mock("./services", () => ({ isTestDatabase: () => false }));
+vi.mock("../services", () => ({ isTestDatabase: () => false }));
 vi.mock("./sync", () => ({ isSyncing: () => env.syncing }));
 
 const week = previousWeek(localDate());

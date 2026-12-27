@@ -1,12 +1,11 @@
-import type { AccountBalance, AccountUsage } from "@oiko/core";
+import { type AccountBalance, type AccountUsage, parseYen } from "@oiko/core";
 import { useState } from "react";
-import { errorMessage, yen } from "../format";
-import { useRevision } from "../revision";
+import { Feedback } from "../components/Feedback";
+import { localDate, yen } from "../format";
+import { useRevision } from "../hooks/revision";
+import { type Run, useAction } from "../hooks/useAction";
+import { useData } from "../hooks/useData";
 import { useServices } from "../services";
-import { useData } from "../useData";
-import { today } from "./DashboardView";
-
-type Run = (f: () => Promise<unknown>) => Promise<boolean>;
 
 /** 削除の確認。取引・ルールで使われていれば移動先を選ばせる */
 function DeleteBox({
@@ -71,7 +70,7 @@ function AccountRow({ b, others, run }: { b: AccountBalance; others: AccountBala
   const { repo } = useServices();
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [asOf, setAsOf] = useState(b.asOf ?? today());
+  const [asOf, setAsOf] = useState(b.asOf ?? localDate());
   const [amount, setAmount] = useState(b.baseAmount === null ? "" : String(b.baseAmount));
   const registered = b.balance !== null;
   return (
@@ -84,10 +83,11 @@ function AccountRow({ b, others, run }: { b: AccountBalance; others: AccountBala
               className="inline"
               onSubmit={(e) => {
                 e.preventDefault();
-                const n = Number(amount.replace(/[,¥\s]/g, ""));
-                void run(() => repo.setAccountBalance(b.accountId, asOf, n)).then(
-                  (ok) => ok && setEditing(false),
-                );
+                void run(async () => {
+                  const value = parseYen(amount);
+                  if (value === null) throw new Error("残高を入力してください");
+                  await repo.setAccountBalance(b.accountId, asOf, value);
+                }).then((ok) => ok && setEditing(false));
               }}
             >
               <input type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} />
@@ -147,21 +147,10 @@ function AccountRow({ b, others, run }: { b: AccountBalance; others: AccountBala
 
 export function AccountsView() {
   const { repo } = useServices();
-  const { revision, bump } = useRevision();
+  const { revision } = useRevision();
+  const { result, run } = useAction();
   const balances = useData(() => repo.listAccountBalances(), [revision]);
-  const [error, setError] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
-  const run = async (f: () => Promise<unknown>) => {
-    try {
-      setError(null);
-      await f();
-      bump();
-      return true;
-    } catch (e) {
-      setError(errorMessage(e));
-      return false;
-    }
-  };
   const list = balances.data ?? [];
   const registered = list.filter((b) => b.balance !== null);
   const total = registered.reduce((a, b) => a + (b.balance ?? 0), 0);
@@ -173,7 +162,7 @@ export function AccountsView() {
         口座ごとに「ある日の終わりの残高」を登録すると、それより後の取引で残高を増減させます（入金先なら増え、支払元なら減ります）。
         総資産は残高を登録した口座の合計です。口座を削除するとき、使っている取引やルールは選んだ別の口座へ移します。
       </p>
-      {error && <p className="error">{error}</p>}
+      <Feedback result={result} loadError={balances.error} />
       <form
         className="inline add"
         onSubmit={(e) => {

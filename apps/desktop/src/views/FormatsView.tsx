@@ -8,11 +8,13 @@ import {
 } from "@oiko/adapter-mapped-csv";
 import type { ParseResult } from "@oiko/core";
 import { useEffect, useMemo, useState } from "react";
+import { Feedback } from "../components/Feedback";
+import { type LoadedDefinition, loadDefinitions } from "../flows/importers";
 import { errorMessage, KIND_LABEL, yen } from "../format";
-import { type LoadedDefinition, loadDefinitions } from "../importers";
-import { useRevision } from "../revision";
+import { useRevision } from "../hooks/revision";
+import { useAction } from "../hooks/useAction";
+import { useData } from "../hooks/useData";
 import { useServices } from "../services";
-import { useData } from "../useData";
 
 const ORIGIN_LABEL = { preset: "同梱", user: "自作", override: "同梱を変更" } as const;
 
@@ -159,7 +161,7 @@ function Editor(props: {
             />
           </label>
           <label>
-            登録する口座名（照合や負担者ルールで使う名前）
+            登録する口座名（「口座」と照合・振替で使う名前）
             <input
               value={def.account}
               onChange={(e) => setDef({ ...def, account: e.target.value })}
@@ -312,17 +314,16 @@ function Editor(props: {
 export function FormatsView() {
   const { repo } = useServices();
   const { revision, bump } = useRevision();
+  const { result: removed, run } = useAction();
   const data = useData(() => loadDefinitions(repo), [revision]);
   const [editing, setEditing] = useState<{ def: MappingDefinition; isNew: boolean } | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
   const save = async (d: MappingDefinition) => {
     await repo.saveImportDefinition({ id: d.id, name: d.name, body: JSON.stringify(d) });
     setEditing(null);
     bump();
   };
-  const remove = (d: LoadedDefinition) =>
-    repo.deleteImportDefinition(d.definition.id).then(bump, (e: unknown) => setError(errorMessage(e)));
+  const remove = (d: LoadedDefinition) => run(() => repo.deleteImportDefinition(d.definition.id));
 
   return (
     <section>
@@ -331,7 +332,7 @@ export function FormatsView() {
         銀行・カードの CSV をどう読むかの定義です。Zaim の CSV
         は自動で判別されます。同梱の形式は口座名などを変えて 保存でき、変更を消すと同梱の状態に戻ります。
       </p>
-      {error && <p className="error">{error}</p>}
+      <Feedback result={removed} loadError={data.error} />
       {editing ? (
         <Editor
           key={editing.def.id}

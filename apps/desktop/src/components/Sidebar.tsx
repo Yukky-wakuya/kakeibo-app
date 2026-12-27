@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { moveItem } from "./navigation";
+import { moveItem } from "../navigation";
 
 /** これより小さい動きはクリックとして扱う（px） */
 const DRAG_THRESHOLD = 5;

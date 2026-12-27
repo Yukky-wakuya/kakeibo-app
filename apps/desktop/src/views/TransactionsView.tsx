@@ -1,84 +1,40 @@
-import { type Category, isCounted, type LedgerRow, type TransactionFilter } from "@oiko/core";
+import { type Category, isCounted, type LedgerRow, monthPeriod, type TransactionFilter } from "@oiko/core";
 import { useMemo, useState } from "react";
 import { type CategoryStyle, categoryStyles } from "../categoryStyle";
-import { errorMessage, KIND_LABEL, LINK_LABEL, monthRange, yen } from "../format";
-import { useRevision } from "../revision";
+import { CategoryOptions, CategorySelect } from "../components/CategorySelect";
+import { Feedback } from "../components/Feedback";
+import { KIND_LABEL, LINK_LABEL, monthLabel, yen } from "../format";
+import { useRevision } from "../hooks/revision";
+import { type Run, useAction } from "../hooks/useAction";
+import { useData } from "../hooks/useData";
 import { useServices } from "../services";
-import { useData } from "../useData";
 
 const PAGE = 200;
-
-export function CategorySelect(props: {
-  categories: Category[];
-  kind: "expense" | "income";
-  value: number | null;
-  onChange: (id: number | null) => void;
-  allowNone?: boolean;
-  noneLabel?: string;
-  id?: string;
-}) {
-  const tops = props.categories.filter((c) => c.kind === props.kind && c.parentId === null);
-  return (
-    <select
-      id={props.id}
-      value={props.value ?? ""}
-      onChange={(e) => props.onChange(e.target.value === "" ? null : Number(e.target.value))}
-    >
-      {(props.allowNone ?? true) && <option value="">{props.noneLabel ?? "（未分類）"}</option>}
-      {tops.map((t) => (
-        <optgroup key={t.id} label={t.name}>
-          <option value={t.id}>{t.name}</option>
-          {props.categories
-            .filter((c) => c.parentId === t.id && (!c.hidden || c.id === props.value))
-            .map((c) => (
-              <option key={c.id} value={c.id}>
-                {t.name} / {c.name}
-              </option>
-            ))}
-        </optgroup>
-      ))}
-    </select>
-  );
-}
 
 function Row({
   row,
   categories,
   style,
-  onChanged,
+  run,
 }: {
   row: LedgerRow;
   categories: Category[];
   style: (categoryId: number | null) => CategoryStyle;
-  onChanged: (note?: string) => void;
+  run: Run;
 }) {
   const { repo } = useServices();
-  const [err, setErr] = useState<string | null>(null);
-  const patch = async (p: Parameters<typeof repo.updateTransaction>[1]) => {
-    try {
-      await repo.updateTransaction(row.id, p);
-      onChanged();
-    } catch (e) {
-      setErr(errorMessage(e));
-    }
-  };
-  const assign = async (id: number | null) => {
-    try {
+  const assign = (id: number | null) =>
+    run(async () => {
       const others = await repo.assignCategory(row.id, id);
-      onChanged(
-        others > 0 ? `同じお店「${row.store}」の取引 ${others} 件も同じカテゴリにしました` : undefined,
-      );
-    } catch (e) {
-      setErr(errorMessage(e));
-    }
-  };
+      return others > 0 ? `同じお店「${row.store}」の取引 ${others} 件も同じカテゴリにしました` : undefined;
+    });
   const account =
     row.kind === "transfer"
       ? `${row.fromAccount ?? "-"} → ${row.toAccount ?? "-"}`
       : (row.fromAccount ?? row.toAccount ?? "");
   const sign = row.kind === "income" ? "plus" : row.kind === "payment" ? "minus" : "neutral";
   return (
-    <tr className={isCounted(row) ? "" : "excluded"} title={err ?? undefined}>
+    <tr className={isCounted(row) ? "" : "excluded"}>
       <td className="date">{row.date}</td>
       <td>
         <span className={`kind ${row.kind}`}>{KIND_LABEL[row.kind]}</span>
@@ -112,7 +68,10 @@ function Row({
           type="checkbox"
           checked={row.includeInTotals}
           title="集計に含める"
-          onChange={(e) => void patch({ includeInTotals: e.target.checked })}
+          onChange={(e) => {
+            const includeInTotals = e.target.checked;
+            void run(() => repo.updateTransaction(row.id, { includeInTotals }));
+          }}
         />
         {row.link && (
           <span
@@ -130,16 +89,16 @@ function Row({
 
 export function TransactionsView() {
   const { repo } = useServices();
-  const { revision, bump } = useRevision();
+  const { revision } = useRevision();
+  const { result, run } = useAction();
   const [month, setMonth] = useState<string>("");
-  const [categoryId, setCategoryId] = useState<number | null>(null);
+  const [categoryId, setCategoryId] = useState<number | "none" | null>(null);
   const [keyword, setKeyword] = useState("");
   const [page, setPage] = useState(0);
-  const [note, setNote] = useState<string | null>(null);
 
   const filter = useMemo<TransactionFilter>(() => {
     const f: TransactionFilter = {};
-    if (month) Object.assign(f, monthRange(month));
+    if (month) Object.assign(f, monthPeriod(month));
     if (categoryId !== null) f.categoryId = categoryId;
     if (keyword.trim()) f.keyword = keyword.trim();
     return f;
@@ -179,20 +138,31 @@ export function TransactionsView() {
           <option value="">すべての期間</option>
           {meta.data?.months.map((m) => (
             <option key={m} value={m}>
-              {m.replace("-", "年")}月
+              {monthLabel(m)}
             </option>
           ))}
         </select>
-        <CategorySelect
-          categories={categories}
-          kind="expense"
-          value={categoryId}
-          onChange={(id) => {
-            setCategoryId(id);
+        <select
+          value={categoryId ?? ""}
+          aria-label="カテゴリで絞り込む"
+          onChange={(e) => {
+            const v = e.target.value;
+            setCategoryId(v === "" ? null : v === "none" ? v : Number(v));
             setPage(0);
           }}
-          noneLabel="すべてのカテゴリ（支出）"
-        />
+          data-testid="filter-category"
+        >
+          <option value="">すべてのカテゴリ</option>
+          <option value="none">未分類だけ</option>
+          {(["expense", "income"] as const).map((kind) => (
+            <CategoryOptions
+              key={kind}
+              categories={categories}
+              kind={kind}
+              value={categoryId === "none" ? null : categoryId}
+            />
+          ))}
+        </select>
         <input
           type="search"
           placeholder="お店・品目・メモ・口座で検索"
@@ -206,10 +176,13 @@ export function TransactionsView() {
           {total} 件
         </span>
       </div>
-      {note && <p className="notice">{note}</p>}
-      {rows.error && <p className="error">{rows.error}</p>}
+      <Feedback result={result} loadError={meta.error ?? rows.error} />
       {total === 0 && rows.data ? (
-        <p className="empty">取引がありません。「取り込み」から Zaim の CSV を読み込んでください。</p>
+        <p className="empty">
+          {filter.from || filter.categoryId !== undefined || filter.keyword
+            ? "条件に合う取引がありません。"
+            : "取引がありません。「取り込み」から CSV を読み込んでください。"}
+        </p>
       ) : (
         <table className="ledger">
           <thead>
@@ -226,16 +199,7 @@ export function TransactionsView() {
           </thead>
           <tbody>
             {rows.data?.items.map((r) => (
-              <Row
-                key={r.id}
-                row={r}
-                categories={categories}
-                style={style}
-                onChanged={(n) => {
-                  setNote(n ?? null);
-                  bump();
-                }}
-              />
+              <Row key={r.id} row={r} categories={categories} style={style} run={run} />
             ))}
           </tbody>
         </table>
