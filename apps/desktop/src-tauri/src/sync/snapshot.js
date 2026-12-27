@@ -6,7 +6,6 @@
     const s = getComputedStyle(e);
     return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none";
   };
-  // biome-ignore lint/performance/useDomNodeTextContent: 見えている文字だけを調べる
   const text = (e) =>
     (e.innerText || e.value || e.getAttribute("aria-label") || e.querySelector("img")?.alt || "")
       .normalize("NFKC")
@@ -14,7 +13,6 @@
   const inputs = [...document.querySelectorAll("input")].filter((e) => visible(e) && !e.disabled);
   const password = inputs.some((e) => e.type === "password");
   const texts = inputs.filter((e) => ["text", "email", "tel", "number"].includes(e.type));
-  // biome-ignore lint/performance/useDomNodeTextContent: 見えている文字だけを調べる
   const body = (document.body?.innerText ?? "").normalize("NFKC");
   const asks =
     /ワンタイム(キー|パスワード)|合言葉|認証(コード|番号|キー)|確認コード|第2パスワード|画像認証|ロボットではありません/;

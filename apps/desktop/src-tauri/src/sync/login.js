@@ -21,7 +21,6 @@
   if (pass) set(pass, password);
   const last = pass ?? id;
   if (!last) return false;
-  // biome-ignore lint/performance/useDomNodeTextContent: 見えている文字だけを調べる
   const text = (e) =>
     (e.innerText || e.value || e.querySelector("img")?.alt || "").normalize("NFKC").replace(/\s+/g, "");
   const submit = () => {
