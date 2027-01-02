@@ -1,5 +1,5 @@
 import type { CategoryClassifier, ClassifiableCategory } from "@oiko/core";
-import { ClaudeClient, type ClaudeModel } from "./client";
+import type { ClaudeClient } from "./client";
 
 const SYSTEM = `あなたは日本の家計簿の仕分け係です。カード・銀行の明細に出てくるお店の名前を、与えられたカテゴリのどれかに分類します。
 - 種類（kind）が expense のお店には expense のカテゴリ、income には income のカテゴリだけを使う。
@@ -28,13 +28,9 @@ const SCHEMA = {
   additionalProperties: false,
 };
 
-/** Claude API でお店をカテゴリに分類する。送るのはお店の名前・種類・カテゴリ名だけ。 */
+/** Claude でお店をカテゴリに分類する。送るのはお店の名前・種類・カテゴリ名だけ。 */
 export class ClaudeClassifier implements CategoryClassifier {
-  private readonly client: ClaudeClient;
-
-  constructor(apiKey: string, model?: ClaudeModel, fetch?: typeof globalThis.fetch) {
-    this.client = new ClaudeClient(apiKey, model, fetch);
-  }
+  constructor(private readonly client: ClaudeClient) {}
 
   async classify(
     stores: Parameters<CategoryClassifier["classify"]>[0],
@@ -45,9 +41,11 @@ export class ClaudeClassifier implements CategoryClassifier {
       categories: categories.map((c) => ({ id: c.id, kind: c.kind, name: c.label })),
       stores: stores.map((s, i) => ({ n: i + 1, kind: s.kind, name: s.store })),
     };
-    const text = await this.client.ask(SYSTEM, JSON.stringify(input), {
+    const text = await this.client.ask({
+      system: SYSTEM,
+      content: JSON.stringify(input),
       effort: "low",
-      format: { type: "json_schema", schema: SCHEMA },
+      schema: SCHEMA,
     });
     const { results } = JSON.parse(text) as { results: { n: number; category: number }[] };
     const byNumber = new Map(results.map((r) => [r.n, r.category]));

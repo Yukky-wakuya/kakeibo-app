@@ -11,9 +11,9 @@ import {
   weeklyReport,
 } from "@oiko/core";
 import { errorMessage, localDate } from "../format";
-import { claudeApiKey, hasSecret, slackPost } from "../platform/secrets";
+import { hasSecret, slackPost } from "../platform/secrets";
 import { isTestDatabase } from "../services";
-import { aiSettings } from "./importFlow";
+import { aiClient } from "./ai";
 import { isSyncing } from "./sync";
 
 export const reportKey = {
@@ -42,9 +42,9 @@ export interface SentReport extends Report {
 async function write(repo: LedgerRepository, facts: WeeklyFacts): Promise<Draft> {
   const period = { from: facts.from, to: facts.to };
   try {
-    const key = isTestDatabase() ? null : await claudeApiKey();
-    if (!key) throw new Error("Claude の API キーが登録されていません（「AI 分類」で登録できます）");
-    const comment = await new ClaudeReportWriter(key, (await aiSettings(repo)).model).comment(facts);
+    const client = await aiClient(repo);
+    if (!client) throw new Error("AI の用意ができていません（「AI 分類」で設定できます）");
+    const comment = await new ClaudeReportWriter(client).comment(facts);
     return { period, report: weeklyReport(facts, comment), aiError: null };
   } catch (e) {
     return { period, report: weeklyReport(facts, null), aiError: errorMessage(e) };

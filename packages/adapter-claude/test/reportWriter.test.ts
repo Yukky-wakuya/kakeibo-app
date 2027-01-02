@@ -1,6 +1,6 @@
 import type { WeeklyFacts } from "@oiko/core";
 import { describe, expect, it } from "vitest";
-import { ClaudeReportWriter } from "../src";
+import { ClaudeApiClient, ClaudeReportWriter } from "../src";
 
 const facts: WeeklyFacts = {
   from: "2026-12-14",
@@ -30,7 +30,7 @@ function setup(text: string, stop = "end_turn") {
     };
     return new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
   }) as typeof globalThis.fetch;
-  return { writer: new ClaudeReportWriter("test-key", undefined, fetch), bodies };
+  return { writer: new ClaudeReportWriter(new ClaudeApiClient("test-key", undefined, fetch)), bodies };
 }
 
 describe("ClaudeReportWriter", () => {

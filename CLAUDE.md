@@ -22,7 +22,7 @@ packages/core              ドメイン型・ポート・サービス（純粋 T
 packages/csv-kit           文字コード判別・CSV 読み書き（汎用）
 packages/adapter-zaim-csv  Zaim CSV → 正規化明細（Importer）
 packages/adapter-mapped-csv 定義（JSON）で銀行・カードの CSV を読む Importer と同梱の定義
-packages/adapter-claude    CategoryClassifier・ReportWriter の Claude API 実装（公式 SDK）
+packages/adapter-claude    CategoryClassifier・ReportWriter の Claude 実装（契約の枠 = Claude Code 経由、または API = 公式 SDK）
 packages/adapter-slack     Notifier の Slack 実装（Incoming Webhook）
 packages/adapter-rakuten-web 楽天のサイトの自動操作で「次に何をするか」を決める純粋関数（Pilot）
 packages/storage-sqlite    LedgerRepository の SQLite 実装（SqlDriver 経由）。分野ごとに 1 ファイル（下記）
@@ -57,7 +57,7 @@ styles/      CSS。index.css の順に読み込む
 - **重複・振替（004）**: 同じ組の仕組みに `duplicate`（first / second）と `transfer`（out / in、集計に使う役割は
   `none`）を追加。探索は `packages/core/src/pairing.ts`。片側だけの振替は振替ルールが作る 1 件の組（`link_sources`）。
 - **書き出し・Zaim API（005）は 008 で削除した**。`sync_links` テーブルは残るが使わない。Rust 側は SQL・自動起動・二重起動の防止
-  （リリース版だけ）のプラグイン登録、資格情報ストア（`secrets.rs`）、Slack への送信（`slack.rs`）、楽天を開く専用の窓（`sync/`）
+  （リリース版だけ）のプラグイン登録、資格情報ストア（`secrets.rs`）、Slack への送信（`slack.rs`）、Claude Code の呼び出し（`claude_code.rs`）、楽天を開く専用の窓（`sync/`）
   だけを受け持つ。
 - **ダッシュボード（007）**: 起動時の画面。手入力は core の `addManualTransaction` が取込元 `manual` の生明細として
   `importEntries` に渡す（`raw_entries` の不変性を保つ）。口座の残高は `account_balances` の基準 + 基準日より後の取引
@@ -85,6 +85,10 @@ styles/      CSS。index.css の順に読み込む
 
 - **整理（013）**: `raw_entries` だけあって取引のない明細（取り込みの中断）は、再取り込みのときに取引を作り直す。
   `LedgerRow.categoryKind` は取引の種類で決まり、未分類でも入る。振替ルールは半角カナ・長音の表記ゆれをそろえて比べる（`looseKey`）。
+- **契約の枠での AI（014）**: 既定は `claude -p` で契約の利用枠を使う（設定 `ai.provider`）。組み立ては `flows/ai.ts`。
+  失敗しても API には切り替えない。`claude_code.rs` の環境変数の除去・`--restricted --setting-sources ""`・
+  `auth status` の確認は、知らないうちに API の料金がかかるのを防ぐためのものなので外さない。
+  実物での確認は `cargo test -- --ignored`（契約の枠を少し使う）。
 
 ## 規約
 

@@ -43,6 +43,10 @@
 | Claude・Slack（週間レポート） | 収入・支出とカテゴリごとの金額、予算、大きな支出 5 件の日付・お店・金額。振込の相手の名前は伏せる |
 | 楽天銀行・楽天カード          | ログイン情報（専用の窓で、決まったサイトにだけ入力する）                                          |
 
+AI は既定で、この PC の [Claude Code](https://claude.com/claude-code) を通して Claude の契約（Pro・Max など）の利用枠で動く。
+Claude Code をインストールし、`claude auth login` でログインしておくこと。「AI 分類」画面で、使った分だけ料金のかかる
+Claude API（API キー）にも切り替えられる。
+
 ## 動かす
 
 必要なもの: Node.js 24、pnpm、Rust（stable）、Visual Studio Build Tools（C++）

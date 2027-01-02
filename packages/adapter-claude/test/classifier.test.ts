@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ClaudeClassifier, type ClaudeModel } from "../src";
+import { ClaudeApiClient, ClaudeClassifier, type ClaudeModel } from "../src";
 
 const categories = [
   { id: 3, kind: "expense" as const, label: "食費 / 食料品" },
@@ -29,7 +29,7 @@ function setup(reply: unknown, opts: { status?: number; stop?: string; model?: C
         : { type: "error", error: { type: "authentication_error", message: "invalid x-api-key" } };
     return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
   }) as typeof globalThis.fetch;
-  return { classifier: new ClaudeClassifier("test-key", opts.model, fetch), bodies };
+  return { classifier: new ClaudeClassifier(new ClaudeApiClient("test-key", opts.model, fetch)), bodies };
 }
 
 describe("ClaudeClassifier", () => {
