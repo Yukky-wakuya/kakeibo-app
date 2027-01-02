@@ -1,7 +1,7 @@
 {
   "name": "@oiko/desktop",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -14,6 +14,7 @@
     "@oiko/adapter-claude": "workspace:*",
     "@oiko/adapter-mapped-csv": "workspace:*",
     "@oiko/adapter-rakuten-web": "workspace:*",
+    "@oiko/adapter-shop-web": "workspace:*",
     "@oiko/adapter-slack": "workspace:*",
     "@oiko/adapter-zaim-csv": "workspace:*",
     "@oiko/core": "workspace:*",

@@ -7,18 +7,18 @@ import type {
   CategoryKind,
   CategoryRule,
   ClassifiableCategory,
+  ExclusionRule,
   ImportSummary,
   LedgerRow,
   Link,
   LinkKind,
   MonthlySummary,
+  NewExclusionRule,
   NewLink,
-  NewReconcileRule,
   NewTransferRule,
   NormalizedEntry,
   ParseResult,
   PeriodSummary,
-  ReconcileRule,
   Report,
   StoredDefinition,
   TransactionFilter,
@@ -83,6 +83,8 @@ export interface ImportRepository {
     entries: readonly NormalizedEntry[];
     errorCount: number;
   }): Promise<Omit<ImportSummary, "errors">>;
+  /** contentKeys のうち、取り込み済みのもの */
+  findImportedKeys(sourceKind: string, contentKeys: readonly string[]): Promise<string[]>;
   /** 新しい明細が入った最後の取り込みの日時（ISO 形式）。手入力は数えない */
   lastImportAt(): Promise<string | null>;
   listImportDefinitions(): Promise<StoredDefinition[]>;
@@ -120,6 +122,8 @@ export interface AccountRepository {
 /** カテゴリ（色・アイコン・予算を含む） */
 export interface CategoryRepository {
   listCategories(): Promise<Category[]>;
+  /** 取引に付いているカテゴリの id を、件数の多い順に返す */
+  listFrequentCategories(): Promise<number[]>;
   createCategory(input: NewCategory): Promise<number>;
   updateCategory(id: number, update: CategoryUpdate): Promise<void>;
   /** 取引が紐づく場合は moveToId が必須 */
@@ -145,13 +149,8 @@ export interface ClassificationRepository {
   assignCategory(transactionId: number, categoryId: number | null): Promise<number>;
 }
 
-/** 照合・重複・振替の組と、そのルール */
+/** 照合・重複・振替の組と、振替ルール */
 export interface LinkRepository {
-  listReconcileRules(): Promise<ReconcileRule[]>;
-  createReconcileRule(rule: NewReconcileRule): Promise<number>;
-  updateReconcileRule(id: number, rule: NewReconcileRule): Promise<void>;
-  /** ルールで作った組は残る */
-  deleteReconcileRule(id: number): Promise<void>;
   listLinks(kind?: LinkKind): Promise<Link[]>;
   /** 既に別の組に属する取引を含む場合は失敗する。transfer 以外は 2 件以上が必要 */
   createLink(link: NewLink): Promise<number>;
@@ -164,6 +163,14 @@ export interface LinkRepository {
   deleteTransferRule(id: number): Promise<void>;
   /** まだ組に属していない取引にルールを適用し、振替にした件数を返す */
   applyTransferRules(): Promise<number>;
+}
+
+/** いつも集計から外す取引のルール */
+export interface ExclusionRepository {
+  listExclusionRules(): Promise<ExclusionRule[]>;
+  /** これから取り込む取引にも効く。条件が 1 つもなければ失敗する */
+  createExclusionRule(rule: NewExclusionRule): Promise<number>;
+  deleteExclusionRule(id: number): Promise<void>;
 }
 
 /** 秘密でない設定値 */
@@ -180,6 +187,7 @@ export interface LedgerRepository
     CategoryRepository,
     ClassificationRepository,
     LinkRepository,
+    ExclusionRepository,
     SettingsRepository {
   migrate(): Promise<void>;
 }

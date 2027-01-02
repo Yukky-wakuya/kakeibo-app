@@ -156,4 +156,31 @@ export const MIGRATIONS: readonly string[] = [
   `
   ALTER TABLE categories ADD COLUMN budget INTEGER;
   `,
+  // 017: 直した取引の元の日付（NULL = 直していない）と、いつも集計から外すルール
+  `
+  ALTER TABLE transactions ADD COLUMN original_date TEXT;
+  CREATE TABLE exclusion_rules (
+    id INTEGER PRIMARY KEY,
+    kind TEXT CHECK (kind IN ('payment', 'income')),
+    category_id INTEGER REFERENCES categories(id),
+    account_id INTEGER REFERENCES accounts(id),
+    store_pattern TEXT NOT NULL DEFAULT ''
+  );
+  CREATE TABLE exclusion_rule_stores (
+    rule_id INTEGER NOT NULL REFERENCES exclusion_rules(id),
+    store TEXT NOT NULL,
+    PRIMARY KEY (rule_id, store)
+  );
+  `,
+  // 018: 直した取引の元のお店・品目（NULL = 直していない）
+  `
+  ALTER TABLE transactions ADD COLUMN original_store TEXT;
+  ALTER TABLE transactions ADD COLUMN original_item TEXT;
+  `,
+  // 019: 通販の明細は品目で分類する。class_text が分類に使う名前（お店か品目）
+  `
+  ALTER TABLE transactions ADD COLUMN by_item INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE transactions ADD COLUMN class_text TEXT
+    GENERATED ALWAYS AS (CASE WHEN by_item = 1 AND item <> '' THEN item ELSE store END) VIRTUAL;
+  `,
 ];

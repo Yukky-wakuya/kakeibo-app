@@ -1,5 +1,6 @@
 import type { Category, CategoryRepository, CategoryUpdate, NewCategory } from "@oiko/core";
 import type { SqlDriver } from "./driver";
+import { assertNoExclusionRule } from "./exclusions";
 import { bool, count } from "./sql";
 
 export function categoryStore(db: SqlDriver): CategoryRepository {
@@ -28,6 +29,14 @@ export function categoryStore(db: SqlDriver): CategoryRepository {
       icon: r.icon,
       budget: r.budget,
     }));
+  }
+
+  async function listFrequentCategories(): Promise<number[]> {
+    const rows = await db.select<{ id: number }>(
+      `SELECT category_id AS id FROM transactions WHERE category_id IS NOT NULL
+       GROUP BY category_id ORDER BY COUNT(*) DESC, category_id`,
+    );
+    return rows.map((r) => r.id);
   }
 
   async function createCategory(input: NewCategory): Promise<number> {
@@ -114,6 +123,7 @@ export function categoryStore(db: SqlDriver): CategoryRepository {
         (r) => r.id,
       ),
     ];
+    await assertNoExclusionRule(db, "category_id", ids);
     const marks = ids.map(() => "?").join(",");
     const used = await count(
       db,
@@ -139,5 +149,5 @@ export function categoryStore(db: SqlDriver): CategoryRepository {
     await db.execute(`DELETE FROM categories WHERE id = ?`, [id]);
   }
 
-  return { listCategories, createCategory, updateCategory, deleteCategory };
+  return { listCategories, listFrequentCategories, createCategory, updateCategory, deleteCategory };
 }

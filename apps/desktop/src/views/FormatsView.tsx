@@ -156,16 +156,16 @@ function Editor(props: {
             <input
               value={def.name}
               onChange={(e) => setDef({ ...def, name: e.target.value })}
-              placeholder="例: イオン銀行 普通預金"
+              placeholder="例: サンプル銀行 普通預金"
               data-testid="format-name"
             />
           </label>
           <label>
-            登録する口座名（「口座」と照合・振替で使う名前）
+            登録する口座名（「口座」の画面や、重複・振替の候補探しで使う名前）
             <input
               value={def.account}
               onChange={(e) => setDef({ ...def, account: e.target.value })}
-              placeholder="例: イオン銀行"
+              placeholder="例: サンプル銀行"
               data-testid="format-account"
             />
           </label>

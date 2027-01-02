@@ -1,83 +1,13 @@
-import {
-  type Link,
-  type LinkKind,
-  type LinkRepository,
-  type NewLink,
-  type NewReconcileRule,
-  type NewTransferRule,
-  type ReconcileRule,
-  storeKey,
-  type TransferRule,
-} from "@oiko/core";
+import type { Link, LinkKind, LinkRepository, NewLink, NewTransferRule, TransferRule } from "@oiko/core";
 import type { SqlDriver, SqlValue } from "./driver";
-import { count, placeholders } from "./sql";
-
-/** 銀行の明細の表記の違い（半角カナ、カナの長音を「-」で書くもの）を吸収して比べるためのキー */
-const looseKey = (store: string) => storeKey(store).replace(/(?<=[ァ-ヴー])[-−‐]/g, "ー");
+import { count, looseKey, placeholders } from "./sql";
 
 export function linkStore(db: SqlDriver): LinkRepository {
-  function validateRule(rule: NewReconcileRule): NewReconcileRule {
-    const name = rule.name.trim();
-    if (!name) throw new Error("ルールの名前を入力してください");
-    if (rule.detailAccountId === rule.chargeAccountId)
-      throw new Error("明細側と請求側には別の口座を選んでください");
-    if (!Number.isInteger(rule.windowDays) || rule.windowDays < 0 || rule.windowDays > 60) {
-      throw new Error("許容日数は 0〜60 の整数で入力してください");
-    }
-    return { ...rule, name, chargeStorePattern: rule.chargeStorePattern.trim() };
-  }
-
-  async function listReconcileRules(): Promise<ReconcileRule[]> {
-    const rows = await db.select<{
-      id: number;
-      name: string;
-      detail_account_id: number;
-      charge_account_id: number;
-      charge_store_pattern: string;
-      window_days: number;
-      prefer: ReconcileRule["prefer"];
-    }>("SELECT * FROM reconcile_rules ORDER BY id");
-    return rows.map((r) => ({
-      id: r.id,
-      name: r.name,
-      detailAccountId: r.detail_account_id,
-      chargeAccountId: r.charge_account_id,
-      chargeStorePattern: r.charge_store_pattern,
-      windowDays: r.window_days,
-      prefer: r.prefer,
-    }));
-  }
-
-  async function createReconcileRule(input: NewReconcileRule): Promise<number> {
-    const r = validateRule(input);
-    const res = await db.execute(
-      `INSERT INTO reconcile_rules (name, detail_account_id, charge_account_id, charge_store_pattern, window_days, prefer)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [r.name, r.detailAccountId, r.chargeAccountId, r.chargeStorePattern, r.windowDays, r.prefer],
-    );
-    return Number(res.lastInsertId);
-  }
-
-  async function updateReconcileRule(id: number, input: NewReconcileRule): Promise<void> {
-    const r = validateRule(input);
-    await db.execute(
-      `UPDATE reconcile_rules SET name = ?, detail_account_id = ?, charge_account_id = ?, charge_store_pattern = ?,
-         window_days = ?, prefer = ? WHERE id = ?`,
-      [r.name, r.detailAccountId, r.chargeAccountId, r.chargeStorePattern, r.windowDays, r.prefer, id],
-    );
-  }
-
-  async function deleteReconcileRule(id: number): Promise<void> {
-    await db.execute("UPDATE links SET rule_id = NULL WHERE rule_id = ?", [id]);
-    await db.execute("DELETE FROM reconcile_rules WHERE id = ?", [id]);
-  }
-
   async function listLinks(kind?: LinkKind): Promise<Link[]> {
     const links = await db.select<{
       id: number;
       kind: LinkKind;
       counted_role: string;
-      rule_id: number | null;
       created_at: string;
     }>(`SELECT * FROM links${kind ? " WHERE kind = ?" : ""} ORDER BY id`, kind ? [kind] : []);
     const members = await db.select<{ link_id: number; transaction_id: number; role: string }>(
@@ -95,7 +25,6 @@ export function linkStore(db: SqlDriver): LinkRepository {
       id: l.id,
       kind: l.kind,
       countedRole: l.counted_role,
-      ruleId: l.rule_id,
       createdAt: l.created_at,
       members: byLink.get(l.id) ?? [],
     }));
@@ -114,10 +43,11 @@ export function linkStore(db: SqlDriver): LinkRepository {
     if (taken > 0) throw new Error("既に別の組に属している取引が含まれています");
     const exists = await count(db, `SELECT COUNT(*) AS n FROM transactions WHERE id IN (${marks})`, ids);
     if (exists !== ids.length) throw new Error("存在しない取引が含まれています");
-    const res = await db.execute(
-      "INSERT INTO links (kind, counted_role, rule_id, created_at) VALUES (?, ?, ?, ?)",
-      [link.kind, link.countedRole, link.ruleId ?? null, new Date().toISOString()],
-    );
+    const res = await db.execute("INSERT INTO links (kind, counted_role, created_at) VALUES (?, ?, ?)", [
+      link.kind,
+      link.countedRole,
+      new Date().toISOString(),
+    ]);
     const linkId = Number(res.lastInsertId);
     try {
       await db.execute(
@@ -214,10 +144,6 @@ export function linkStore(db: SqlDriver): LinkRepository {
   }
 
   return {
-    listReconcileRules,
-    createReconcileRule,
-    updateReconcileRule,
-    deleteReconcileRule,
     listLinks,
     createLink,
     deleteLink,

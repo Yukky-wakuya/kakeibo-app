@@ -14,6 +14,7 @@ vi.mock("../platform/secrets", () => ({
     env.posts.push(json);
   },
 }));
+vi.mock("../platform/claudeCode", () => ({ claudePlanStatus: async () => "missing" }));
 vi.mock("../services", () => ({ isTestDatabase: () => false }));
 vi.mock("./sync", () => ({ isSyncing: () => env.syncing }));
 
@@ -56,7 +57,7 @@ async function repoWith(date: string | null) {
 describe("週間レポートの自動送信（012 US1）", () => {
   beforeEach(() => Object.assign(env, { posts: [], fail: false, syncing: false, saved: true }));
 
-  it("前の週の記録があれば 1 度だけ送り、キーがなくても数字は送る", async () => {
+  it("前の週の記録があれば 1 度だけ送り、AI の用意がなくても数字は送る", async () => {
     const repo = await repoWith(week.to);
     expect(await reportDue(repo)).toBe(true);
     await repo.setSetting(reportKey.lastAttempt, "");

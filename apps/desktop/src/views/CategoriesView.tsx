@@ -1,9 +1,9 @@
-import { type Category, type CategoryKind, parseYen } from "@oiko/core";
+import { type Category, type CategoryKind, monthPeriod, parseYen } from "@oiko/core";
 import { useEffect, useMemo, useState } from "react";
 import { type CategoryStyle, categoryStyles, ICON_CHOICES } from "../categoryStyle";
 import { CategorySelect } from "../components/CategorySelect";
 import { Feedback } from "../components/Feedback";
-import { yen } from "../format";
+import { localDate } from "../format";
 import { useRevision } from "../hooks/revision";
 import { type Run, useAction } from "../hooks/useAction";
 import { useData } from "../hooks/useData";
@@ -244,11 +244,17 @@ function AddForm({ placeholder, onAdd }: { placeholder: string; onAdd: (name: st
   );
 }
 
+const amount = (n: number) => n.toLocaleString("ja-JP");
+
 export function CategoriesView() {
   const { repo } = useServices();
   const { revision } = useRevision();
   const { result, run } = useAction();
   const cats = useData(() => repo.listCategories(), [revision]);
+  const income = useData(async () => {
+    const { from, to } = monthPeriod(localDate().slice(0, 7));
+    return (await repo.periodSummary(from, to)).income;
+  }, [revision]);
   const all = useMemo(() => cats.data ?? [], [cats.data]);
   const style = useMemo(() => categoryStyles(all), [all]);
 
@@ -256,12 +262,20 @@ export function CategoriesView() {
     const tops = all.filter((c) => c.kind === kind && c.parentId === null);
     return (
       <div className="card">
-        <h2>{kind === "expense" ? "支出のカテゴリ" : "収入のカテゴリ"}</h2>
-        {kind === "expense" && (
-          <p className="hint" data-testid="budget-total">
-            月の予算の合計: {yen(tops.reduce((a, t) => a + (t.budget ?? 0), 0))}
-            （毎月同じ額です。内訳の支出も大カテゴリの予算に数えます）
-          </p>
+        {kind === "expense" ? (
+          <>
+            <h2 data-testid="budget-total">
+              予算：{amount(tops.reduce((a, t) => a + (t.budget ?? 0), 0))}円
+            </h2>
+            <p className="hint">支出のカテゴリに設定した、月の予算の合計です（毎月同じ額）。</p>
+          </>
+        ) : (
+          <>
+            <h2 data-testid="income-total">
+              収入：{income.data === undefined ? "—" : amount(income.data)}円
+            </h2>
+            <p className="hint">今月の収入の合計です。</p>
+          </>
         )}
         {tops.map((t) => {
           const subs = all.filter((c) => c.parentId === t.id);
@@ -291,7 +305,7 @@ export function CategoriesView() {
   return (
     <section>
       <h1>カテゴリ</h1>
-      <Feedback result={result} loadError={cats.error} />
+      <Feedback result={result} loadError={cats.error ?? income.error} />
       <div className="grid two">
         {tree("expense")}
         {tree("income")}

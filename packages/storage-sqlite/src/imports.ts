@@ -5,6 +5,7 @@ import {
   type StoredDefinition,
 } from "@oiko/core";
 import type { SqlDriver } from "./driver";
+import { refreshExclusionStores } from "./exclusions";
 import { bool, chunks, placeholders } from "./sql";
 
 const categoryKey = (e: NormalizedEntry) => `${e.categoryKind}|${e.category}|${e.subcategory}`;
@@ -143,14 +144,17 @@ export function importStore(db: SqlDriver): ImportRepository {
         e.currency,
         e.originalAmount,
         bool(e.includeInTotals),
+        bool(e.classifyByItem ?? false),
       ]);
       await db.execute(
         `INSERT INTO transactions (raw_entry_id, kind, date, amount, from_account_id, to_account_id, category_id,
-           item, memo, store, currency, original_amount, include_in_totals)
-         VALUES ${placeholders(part.length, 13)}`,
+           item, memo, store, currency, original_amount, include_in_totals, by_item)
+         VALUES ${placeholders(part.length, 14)}`,
         params,
       );
     }
+
+    await refreshExclusionStores(db);
 
     const newCount = fresh.length;
     const existingCount = input.entries.length - newCount;
@@ -160,6 +164,21 @@ export function importStore(db: SqlDriver): ImportRepository {
       batchId,
     ]);
     return { batchId, newCount, existingCount, errorCount: input.errorCount };
+  }
+
+  async function findImportedKeys(sourceKind: string, contentKeys: readonly string[]): Promise<string[]> {
+    const found: string[] = [];
+    for (const part of chunks([...new Set(contentKeys)])) {
+      const rows = await db.select<{ k: string }>(
+        `SELECT DISTINCT r.content_key AS k FROM raw_entries r
+         JOIN sources s ON s.id = r.source_id
+         JOIN transactions t ON t.raw_entry_id = r.id
+         WHERE s.kind = ? AND r.content_key IN (${part.map(() => "?").join(",")})`,
+        [sourceKind, ...part],
+      );
+      found.push(...rows.map((r) => r.k));
+    }
+    return found;
   }
 
   async function lastImportAt(): Promise<string | null> {
@@ -187,5 +206,12 @@ export function importStore(db: SqlDriver): ImportRepository {
     await db.execute("DELETE FROM import_definitions WHERE id = ?", [id]);
   }
 
-  return { importEntries, lastImportAt, listImportDefinitions, saveImportDefinition, deleteImportDefinition };
+  return {
+    importEntries,
+    findImportedKeys,
+    lastImportAt,
+    listImportDefinitions,
+    saveImportDefinition,
+    deleteImportDefinition,
+  };
 }

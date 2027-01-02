@@ -12,7 +12,18 @@ const KIND_TABS = [
 ] as const;
 
 /** 取引を手で書き込むフォーム */
-export function ManualEntryForm({ categories, accounts }: { categories: Category[]; accounts: string[] }) {
+export function ManualEntryForm({
+  categories,
+  frequent,
+  accounts,
+  compact = false,
+}: {
+  categories: Category[];
+  frequent: number[];
+  accounts: string[];
+  /** 狭いときは、品目とメモの欄を出さない */
+  compact?: boolean;
+}) {
   const { repo } = useServices();
   const { bump } = useRevision();
   const [kind, setKind] = useState<ManualEntryInput["kind"]>("payment");
@@ -44,8 +55,8 @@ export function ManualEntryForm({ categories, accounts }: { categories: Category
       fromAccount: kind === "income" ? null : from,
       toAccount: kind === "payment" ? null : to,
       store,
-      item,
-      memo,
+      item: compact ? "" : item,
+      memo: compact ? "" : memo,
     };
     setBusy(true);
     try {
@@ -114,6 +125,7 @@ export function ManualEntryForm({ categories, accounts }: { categories: Category
             categories={categories}
             kind={kind === "payment" ? "expense" : "income"}
             value={categoryId}
+            frequent={frequent}
             onChange={setCategoryId}
           />
         </label>
@@ -151,14 +163,18 @@ export function ManualEntryForm({ categories, accounts }: { categories: Category
         <span>お店</span>
         <input value={store} onChange={(e) => setStore(e.target.value)} data-testid="entry-store" />
       </label>
-      <label>
-        <span>品目</span>
-        <input value={item} onChange={(e) => setItem(e.target.value)} />
-      </label>
-      <label>
-        <span>メモ</span>
-        <input value={memo} onChange={(e) => setMemo(e.target.value)} />
-      </label>
+      {!compact && (
+        <>
+          <label>
+            <span>品目</span>
+            <input value={item} onChange={(e) => setItem(e.target.value)} />
+          </label>
+          <label>
+            <span>メモ</span>
+            <input value={memo} onChange={(e) => setMemo(e.target.value)} />
+          </label>
+        </>
+      )}
       <div className="entry-actions">
         <button type="submit" className="primary" disabled={busy} data-testid="entry-submit">
           追加

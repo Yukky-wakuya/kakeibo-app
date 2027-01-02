@@ -33,6 +33,8 @@ export interface NormalizedEntry {
   currency: string;
   originalAmount: number;
   includeInTotals: boolean;
+  /** お店ではなく品目で分類する（1 つのお店でいろいろなものを買う通販） */
+  classifyByItem?: boolean;
 }
 
 export interface ImportError {
@@ -112,6 +114,8 @@ export interface LedgerRow {
   id: number;
   kind: TransactionKind;
   date: string;
+  /** 利用者が日付を直した取引の、取り込んだときの日付。直していなければ null */
+  originalDate: string | null;
   amount: number;
   fromAccount: string | null;
   toAccount: string | null;
@@ -123,17 +127,24 @@ export interface LedgerRow {
   item: string;
   memo: string;
   store: string;
+  /** 利用者が直した取引の、取り込んだときの品目・お店。直していなければ null */
+  originalItem: string | null;
+  originalStore: string | null;
   includeInTotals: boolean;
   sourceKind: string;
+  /** お店ではなく品目で分類する取引 */
+  classifyByItem: boolean;
   /** 取込元の表示名 */
   sourceLabel: string;
   /** 属している組（重なり・重複・振替） */
   link: LinkRef | null;
+  /** この取引を集計から外している除外ルール */
+  exclusionRuleId: number | null;
 }
 
-/** 取引が実際に集計に入るか（本人の設定と、組で外れていないこと） */
-export const isCounted = (row: Pick<LedgerRow, "includeInTotals" | "link">) =>
-  row.includeInTotals && (row.link === null || row.link.counted);
+/** 取引が実際に集計に入るか（本人の設定・組・除外ルールのどれでも外れていないこと） */
+export const isCounted = (row: Pick<LedgerRow, "includeInTotals" | "link" | "exclusionRuleId">) =>
+  row.includeInTotals && row.exclusionRuleId === null && (row.link === null || row.link.counted);
 
 export interface TransactionFilter {
   from?: string;
@@ -142,6 +153,12 @@ export interface TransactionFilter {
   /** 大カテゴリなら内訳も含む。"none" は未分類の支出・収入 */
   categoryId?: number | "none";
   keyword?: string;
+  /** true なら組（照合・重複・振替）に入っている取引だけ */
+  linked?: boolean;
+  /** この取り込みで入った取引だけ */
+  batchId?: number;
+  /** この組の取引だけ */
+  linkId?: number;
   /** 既定は新しい日付順。組の候補を探すときは取り込み順を使う */
   sort?: "date-desc" | "import-order";
   limit?: number;
@@ -169,6 +186,10 @@ export interface MonthlySummary extends PeriodSummary {
 export interface TransactionPatch {
   categoryId?: number | null;
   includeInTotals?: boolean;
+  /** 日付（YYYY-MM-DD）・お店・品目を直す。取り込んだときの値は original… に残る */
+  date?: string;
+  store?: string;
+  item?: string;
   memo?: string;
 }
 
@@ -200,7 +221,6 @@ export interface Link {
   kind: LinkKind;
   /** この役割の取引だけ集計に入る。"none" なら全員外れる */
   countedRole: string;
-  ruleId: number | null;
   createdAt: string;
   members: LinkMember[];
 }
@@ -208,22 +228,8 @@ export interface Link {
 export interface NewLink {
   kind: LinkKind;
   countedRole: string;
-  ruleId?: number | null;
   members: LinkMember[];
 }
-
-export interface ReconcileRule {
-  id: number;
-  name: string;
-  detailAccountId: number;
-  chargeAccountId: number;
-  /** 請求のお店に含まれる文字（空なら請求側口座の支出すべて） */
-  chargeStorePattern: string;
-  windowDays: number;
-  prefer: OverlapRole;
-}
-
-export type NewReconcileRule = Omit<ReconcileRule, "id">;
 
 // ---------- 取込形式（003） ----------
 
@@ -248,6 +254,24 @@ export interface TransferRule {
 
 export type NewTransferRule = Omit<TransferRule, "id" | "applied">;
 
+// ---------- 除外ルール（017） ----------
+
+/** 当てはまる取引をいつも集計から外す。null・空の条件は問わない。条件はすべて満たす必要がある */
+export interface ExclusionRule {
+  id: number;
+  kind: ClassifiableKind | null;
+  /** 大カテゴリなら内訳も含む */
+  categoryId: number | null;
+  /** 支払元・入金先のどちらか */
+  accountId: number | null;
+  /** お店に含まれる文字 */
+  storePattern: string;
+  /** いま当てはまる取引の件数 */
+  applied: number;
+}
+
+export type NewExclusionRule = Omit<ExclusionRule, "id" | "applied">;
+
 // ---------- 分類ルール（009） ----------
 
 /** お店を分類できる取引の種類 */
@@ -271,6 +295,8 @@ export interface UnclassifiedStore {
   storeKey: string;
   store: string;
   kind: ClassifiableKind;
+  /** store がお店ではなく、買った商品の名前 */
+  isItem: boolean;
 }
 
 /** 分類先として AI に見せるカテゴリ */
@@ -306,10 +332,10 @@ export interface WeeklyFacts extends Period {
   /** 7 日前の同じ長さの期間 */
   previousIncome: number;
   previousExpense: number;
-  categories: { name: string; amount: number; previous: number }[];
-  /** 期間の最終日を含む月の、最終日までの使用状況 */
-  budgets: BudgetStatus[];
-  largest: { date: string; store: string; amount: number }[];
+  /** 支出の割り振り（二人共通・個人・割り振りなし）。合計は expense */
+  owners: { name: string; amount: number; previous: number }[];
+  /** 期間の最終日を含む月の、最終日までに予算を超えたカテゴリ。予算を 1 つも決めていなければ null */
+  overBudget: BudgetStatus[] | null;
 }
 
 /** 通知先に送る文章 */

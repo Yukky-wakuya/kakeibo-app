@@ -2,6 +2,7 @@ import { isSlackWebhook, SlackNotifier } from "@oiko/adapter-slack";
 import { previousWeek, weekOf } from "@oiko/core";
 import { useState } from "react";
 import { Feedback } from "../components/Feedback";
+import { OwnerSettingsCard } from "../components/OwnerSettingsCard";
 import { type Draft, draftReport, reportKey, type SentReport, sendReport } from "../flows/report";
 import { localDate } from "../format";
 import { useRevision } from "../hooks/revision";
@@ -42,9 +43,9 @@ export function ReportView() {
         に送ります。送るのは 1 週につき 1 回で、Oiko が起動している間だけ動きます。
       </p>
       <p className="hint">
-        Slack と AI（Claude）に、収入・支出とカテゴリごとの金額、予算、大きな支出 5
-        件の日付・お店・金額を送ります。口座とメモは送りません。振込の相手の名前は「振込」に置き換えます。AI
-        の API キーとモデルは「AI 分類」の設定を使います。
+        Slack と
+        AI（Claude）に、収入・支出の合計、二人共通と個人ごとの支出（下で登録した名前を含む）、予算を超えたカテゴリを送ります。個々の取引・お店・口座・メモは送りません。AI
+        の使い方とモデルは「AI 分類」の設定を使います。
       </p>
       <Feedback result={result} loadError={state.error} testId="report-message" />
       {s && (
@@ -133,6 +134,7 @@ export function ReportView() {
           {s.problem && <p className="error">前回は自動で送れませんでした: {s.problem}</p>}
         </div>
       )}
+      <OwnerSettingsCard busy={busy} run={run} />
       <div className="card settings">
         <h2>今すぐ作る</h2>
         <div className="setting">

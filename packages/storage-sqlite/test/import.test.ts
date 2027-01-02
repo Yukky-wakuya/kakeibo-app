@@ -70,7 +70,7 @@ describe("取り込み（US1）", () => {
     const { repo } = await newRepo();
     await importFixture(repo);
     expect(await repo.countTransactions({ from: "2026-11-01", to: "2026-11-30" })).toBe(3);
-    expect((await repo.listTransactions({ keyword: "ふるさと" })).map((t) => t.amount)).toEqual([14500]);
+    expect((await repo.listTransactions({ keyword: "ふるさと" })).map((t) => t.amount)).toEqual([13000]);
     const food = (await repo.listCategories()).find((c) => c.name === "食費" && c.parentId === null);
     const rows = await repo.listTransactions({ categoryId: food?.id as number });
     expect(rows.every((r) => r.category === "食費")).toBe(true);

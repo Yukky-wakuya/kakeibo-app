@@ -87,26 +87,16 @@ describe("口座の削除（008）", () => {
     expect((await repo.monthlySummary("2026-12")).expense).toBe(500);
   });
 
-  it("照合ルール・振替ルールで使われている口座も、移動先へ付け替えて削除できる", async () => {
+  it("振替ルールで使われている口座も、移動先へ付け替えて削除できる", async () => {
     const { repo } = await newRepo();
     const card = await repo.createAccount("カード");
-    const shop = await repo.createAccount("通販");
     const bank = await repo.createAccount("銀行");
     const card2 = await repo.createAccount("新カード");
-    await repo.createReconcileRule({
-      name: "通販",
-      detailAccountId: shop,
-      chargeAccountId: card,
-      chargeStorePattern: "通販",
-      windowDays: 3,
-      prefer: "detail",
-    });
     await repo.createTransferRule({ storePattern: "カード", accountId: card });
-    expect(await repo.accountUsage(card)).toEqual({ transactions: 0, rules: 2 });
+    expect(await repo.accountUsage(card)).toEqual({ transactions: 0, rules: 1 });
     await expect(repo.deleteAccount(card)).rejects.toThrow("移動先");
 
     await repo.deleteAccount(card, card2);
-    expect((await repo.listReconcileRules())[0]?.chargeAccountId).toBe(card2);
     expect((await repo.listTransferRules())[0]?.accountId).toBe(card2);
     expect((await repo.listAccounts()).some((a) => a.id === card)).toBe(false);
     expect(bank).toBeGreaterThan(0);

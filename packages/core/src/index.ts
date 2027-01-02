@@ -8,7 +8,14 @@ export {
 } from "./classify";
 export { addDays, dayNumber, isDate, monthPeriod, previousWeek, toDate, weekOf } from "./dates";
 export { assignOccurrences, computeContentKey } from "./identity";
-export { importFile, UnsupportedFormatError } from "./importService";
+export { finishImport, importFile, UnsupportedFormatError } from "./importService";
+export {
+  type LinkChoice,
+  likelyCharge,
+  type PartnerSuggestion,
+  planLink,
+  suggestPartners,
+} from "./linkService";
 export {
   addManualTransaction,
   MANUAL_SOURCE_KIND,
@@ -18,6 +25,8 @@ export {
 export type * from "./model";
 export { categoryKindOf, isCounted } from "./model";
 export { parseYen, yen } from "./money";
+export { linkOrders, type OrderSource } from "./orderLinks";
+export { type OwnerSettings, ownerLabels, ownerResolver, SHARED, UNASSIGNED } from "./owners";
 export {
   findDuplicatePairs,
   findTransferPairs,
@@ -25,22 +34,8 @@ export {
   type PairItem,
   storeDistance,
 } from "./pairing";
-export {
-  linkDuplicate,
-  linkTransfer,
-  type PairSuggestion,
-  suggestDuplicates,
-  suggestTransfers,
-} from "./pairingService";
 export type * from "./ports";
 export { findOverlapCandidates, type MatchItem, type OverlapCandidate } from "./reconcile";
-export {
-  linkOverlap,
-  type OverlapPool,
-  type OverlapSuggestion,
-  overlapPool,
-  suggestOverlaps,
-} from "./reconcileService";
 export {
   dueWeek,
   weeklyFacts,

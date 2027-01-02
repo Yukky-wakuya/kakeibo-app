@@ -6,6 +6,7 @@ import {
   isDate,
 } from "@oiko/core";
 import type { SqlDriver } from "./driver";
+import { assertNoExclusionRule } from "./exclusions";
 import { count } from "./sql";
 
 export function accountStore(db: SqlDriver): AccountRepository {
@@ -29,16 +30,12 @@ export function accountStore(db: SqlDriver): AccountRepository {
         "SELECT COUNT(*) AS n FROM transactions WHERE from_account_id = ? OR to_account_id = ?",
         [id, id],
       ),
-      rules: await count(
-        db,
-        `SELECT (SELECT COUNT(*) FROM reconcile_rules WHERE detail_account_id = ? OR charge_account_id = ?)
-              + (SELECT COUNT(*) FROM transfer_rules WHERE account_id = ?) AS n`,
-        [id, id, id],
-      ),
+      rules: await count(db, "SELECT COUNT(*) AS n FROM transfer_rules WHERE account_id = ?", [id]),
     };
   }
 
   async function deleteAccount(id: number, moveToId?: number): Promise<void> {
+    await assertNoExclusionRule(db, "account_id", [id]);
     const usage = await accountUsage(id);
     if (usage.transactions + usage.rules > 0) {
       if (moveToId === undefined)
@@ -49,13 +46,16 @@ export function accountStore(db: SqlDriver): AccountRepository {
       for (const [table, column] of [
         ["transactions", "from_account_id"],
         ["transactions", "to_account_id"],
-        ["reconcile_rules", "detail_account_id"],
-        ["reconcile_rules", "charge_account_id"],
         ["transfer_rules", "account_id"],
       ] as const) {
         await db.execute(`UPDATE ${table} SET ${column} = ? WHERE ${column} = ?`, [moveToId, id]);
       }
     }
+    // 照合ルールは 015 で使わなくなった。口座を参照していて削除の妨げになるため、残っていれば消す
+    await db.execute("DELETE FROM reconcile_rules WHERE detail_account_id = ? OR charge_account_id = ?", [
+      id,
+      id,
+    ]);
     await db.execute("DELETE FROM account_balances WHERE account_id = ?", [id]);
     await db.execute("DELETE FROM accounts WHERE id = ?", [id]);
   }

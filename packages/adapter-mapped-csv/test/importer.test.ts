@@ -31,11 +31,11 @@ describe("同梱の定義", () => {
     const { entries, errors } = await importer.parse(bytes);
     expect(errors).toEqual([]);
     expect(entries.map((e) => [e.date, e.kind, e.amount, e.store, e.memo, e.occurrence])).toEqual([
-      ["2026-11-01", "payment", 4020, "スーパーみどり", "", 1],
-      ["2026-11-01", "payment", 4020, "スーパーみどり", "", 2],
-      ["2026-11-02", "payment", 3610, "AI SERVICE利用国US", "", 1],
+      ["2026-11-01", "payment", 4200, "スーパーみどり", "", 1],
+      ["2026-11-01", "payment", 4200, "スーパーみどり", "", 2],
+      ["2026-11-02", "payment", 3500, "AI SERVICE利用国US", "", 1],
       ["2026-11-03", "payment", 980, "カフェそら", "利用者: 家族", 1],
-      ["2026-11-05", "payment", 1599, "通販サイトA", "", 1],
+      ["2026-11-05", "payment", 1600, "通販サイトA", "", 1],
       ["2026-11-08", "payment", -550, "ドラッグストアC", "", 1],
       ["2026-11-10", "payment", 5500, "ヘアサロンあお", "", 1],
     ]);

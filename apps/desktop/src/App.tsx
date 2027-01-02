@@ -5,7 +5,7 @@ import { reportDue } from "./flows/report";
 import { syncDue } from "./flows/sync";
 import { errorMessage } from "./format";
 import { RevisionContext } from "./hooks/revision";
-import { NavigateContext, restoreOrder } from "./navigation";
+import { type LedgerTarget, LedgerTargetContext, NavigateContext, restoreOrder } from "./navigation";
 import { createServices, isTestDatabase, type Services, ServicesContext } from "./services";
 import { AccountsView } from "./views/AccountsView";
 import { AiView } from "./views/AiView";
@@ -14,9 +14,7 @@ import { ChartsView } from "./views/ChartsView";
 import { DashboardView } from "./views/DashboardView";
 import { FormatsView } from "./views/FormatsView";
 import { ImportView } from "./views/ImportView";
-import { PairsView } from "./views/PairsView";
 import { ReportView } from "./views/ReportView";
-import { ReconcileView } from "./views/reconcile/ReconcileView";
 import { SummaryView } from "./views/SummaryView";
 import { SyncView } from "./views/SyncView";
 import { TransactionsView } from "./views/TransactionsView";
@@ -31,8 +29,6 @@ const PAGES = [
   { id: "import", label: "取り込み", view: ImportView },
   { id: "sync", label: "自動取得", view: SyncView },
   { id: "formats", label: "取込形式", view: FormatsView },
-  { id: "reconcile", label: "照合", view: ReconcileView },
-  { id: "pairs", label: "重複・振替", view: PairsView },
   { id: "ai", label: "AI 分類", view: AiView },
   { id: "report", label: "週間レポート", view: ReportView },
 ] as const;
@@ -49,7 +45,9 @@ export function App() {
   const [revision, setRevision] = useState(0);
   const bump = useCallback(() => setRevision((r) => r + 1), []);
   const revisionValue = useMemo(() => ({ revision, bump }), [revision, bump]);
-  const navigate = useCallback((id: string) => {
+  const [target, setTarget] = useState<LedgerTarget | null>(null);
+  const navigate = useCallback((id: string, to?: LedgerTarget) => {
+    setTarget(to ?? null);
     if (PAGES.some((p) => p.id === id)) setPage(id as PageId);
   }, []);
 
@@ -97,7 +95,7 @@ export function App() {
             <Sidebar
               items={order.map((id) => ({ id, label: PAGES.find((p) => p.id === id)?.label ?? id }))}
               current={page}
-              onSelect={setPage}
+              onSelect={navigate}
               onReorder={(next) => {
                 setOrder(next);
                 void services.repo
@@ -107,7 +105,9 @@ export function App() {
             />
             <main className="content">
               <ErrorBoundary key={page}>
-                <Current />
+                <LedgerTargetContext.Provider value={target}>
+                  <Current />
+                </LedgerTargetContext.Provider>
               </ErrorBoundary>
             </main>
           </div>

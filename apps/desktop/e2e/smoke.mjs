@@ -85,9 +85,9 @@ await shot("2-transactions");
 await page.click('[data-page="summary"]');
 await page.selectOption('[data-testid="summary-month"]', "2026-10");
 await page.waitForFunction(
-  () => document.querySelector('[data-testid="summary-expense"]')?.textContent === "¥110,071",
+  () => document.querySelector('[data-testid="summary-expense"]')?.textContent === "¥108,690",
 );
-expect(true, "2026年10月の支出 ¥110,071");
+expect(true, "2026年10月の支出 ¥108,690");
 expect(
   (await page.textContent('[data-testid="summary-income"]')) === "¥300,000",
   "2026年10月の収入 ¥300,000",
@@ -107,13 +107,13 @@ await page.fill('input[type="search"]', "AI SERVICE");
 await page.waitForFunction(
   () => document.querySelector('[data-testid="tx-count"]')?.textContent?.trim() === "1 件",
 );
-await page.selectOption("table.ledger tbody tr >> nth=0 >> select >> nth=0", { label: "サブスク" });
+await page.selectOption("table.ledger tbody tr >> nth=0 >> select >> nth=0", { label: "🔁 サブスク" });
 await page.click('[data-page="summary"]');
 await page.selectOption('[data-testid="summary-month"]', "2026-11");
 await page.waitForSelector('.card:has-text("カテゴリ別") th:has-text("サブスク")');
 expect(
-  (await page.textContent('.card:has-text("カテゴリ別")'))?.includes("¥3,610"),
-  "付け替えた取引が 11 月の「サブスク」に ¥3,610",
+  (await page.textContent('.card:has-text("カテゴリ別")'))?.includes("¥3,500"),
+  "付け替えた取引が 11 月の「サブスク」に ¥3,500",
 );
 
 // 手で決めた分類が固定される（009）
@@ -124,35 +124,61 @@ await page.waitForSelector(
 expect(true, "手で付け替えたお店が分類ルールとして固定される");
 await shot("5b-ai");
 
-// 照合（002）: 通販の明細とカードの請求を結びつける
+// 照合（002・015）: 一覧で請求を 1 件選ぶと明細の候補が出て、そのまま結びつけられる
 await page.click('[data-page="import"]');
 await page.setInputFiles('[data-testid="import-input"]', overlapFixture);
 await page.waitForSelector('[data-testid="import-results"] li:has-text("overlap.csv")');
-await page.click('[data-page="reconcile"]');
-await page.click('[data-testid="rule-new"]');
-const pattern = await page.inputValue('[data-testid="rule-pattern"]');
-expect(pattern === "通販サイトA", `通販らしい口座からルールの入力が補われる（${pattern}）`);
-await page.click('[data-testid="rule-save"]');
-await page.click('[data-testid="search"]');
-await page.waitForSelector('[data-testid="suggestion"]');
-const suggestions = await page.locator('[data-testid="suggestion"]').count();
-expect(suggestions === 6, `候補が 6 組（${suggestions}）`);
 expect(
-  (await page.textContent('[data-testid="confirm"]'))?.includes("5 組"),
-  "要確認の 1 組を除いた 5 組が選ばれている",
+  (await page.locator('[data-page="reconcile"], [data-page="pairs"]').count()) === 0,
+  "照合と重複・振替のタブがない",
 );
-await shot("6-reconcile");
-await page.click('[data-testid="confirm"]');
-await page.waitForSelector('.notice:has-text("5 組を結びつけました")');
-await page.click('[data-testid="tab-links"]');
-await page.waitForSelector('[data-testid="link-list"] .match');
-expect((await page.locator('[data-testid="link-list"] .match').count()) === 5, "結びつけた組が 5 組");
 await page.click('[data-page="transactions"]');
 await page.fill('input[type="search"]', "通販サイトA");
-await page.waitForSelector('[data-testid="link-badge"]');
-const off = await page.locator('[data-testid="link-badge"]:text-is("照合で集計外")').count();
-expect(off === 5, `請求 5 件が「照合で集計外」（${off}）`);
+const charge600 = page.locator(
+  'table.ledger tbody tr:has([aria-label^="2026-10-13 通販サイトA"]):has(td.amount:text-is("¥600"))',
+);
+await charge600.locator('[data-testid="tx-pick"]').check();
+await page.waitForSelector('[data-testid="partner-overlap"]');
+const partners = await page.textContent('[data-testid="partners"]');
+expect(
+  partners?.includes("¥650") && partners.includes("700"),
+  "請求 600 円の候補に明細 650・650・-700 が出る",
+);
+await shot("6-partners");
+await page
+  .locator('.link-row:has-text("700"):has([data-testid="partner-overlap"])')
+  .locator("button")
+  .click();
+await page.waitForSelector('.notice:has-text("照合として結びつけました")');
+await page.click('[data-testid="link-badge"]:text-is("照合で集計外")');
+await page.waitForSelector('[data-testid="link-group"] .link-row >> nth=3');
+expect(true, "「照合で集計外」を押すと、組の 4 件が出る");
 await shot("7-linked");
+await page.click('[data-testid="link-delete"]');
+await page.waitForSelector('.notice:has-text("解除しました")');
+await page.waitForSelector('[data-testid="link-badge"]', { state: "detached" });
+expect(true, "解除すると印が消える");
+// 絞り込みを変えながら手で選んで結びつける
+await charge600.locator('[data-testid="tx-pick"]').check();
+await page.fill('input[type="search"]', "ドラッグストアC");
+await page.waitForFunction(() => !document.querySelector("table.ledger")?.textContent?.includes("¥600"));
+await page
+  .locator('table.ledger tbody tr:has(.account:has-text("通販モールB")) [data-testid="tx-pick"]')
+  .first()
+  .check();
+await page.waitForSelector('[data-testid="link-panel"] h2:text-is("2 件を選択中")');
+await page.click('[data-testid="link-kind-overlap"]');
+await page.waitForSelector('[data-testid="link-panel"] .badge.warn:has-text("差額")');
+await shot("7b-manual-link");
+await page.click('[data-testid="link-create"]');
+await page.waitForSelector('.notice:has-text("2 件を照合にしました")');
+expect(true, "検索を変えても選択が残り、金額の違う取引も差額を見て結びつけられる");
+await page.fill('input[type="search"]', "");
+await page.check('[data-testid="filter-linked"]');
+await page.waitForFunction(
+  () => document.querySelector('[data-testid="tx-count"]')?.textContent?.trim() === "2 件",
+);
+expect(true, "結びつけた取引だけに絞り込める");
 
 // 取込形式（003）: 同梱の楽天カードで取り込み、カテゴリが補われる
 await page.click('[data-page="import"]');
@@ -207,14 +233,16 @@ await page.waitForFunction(
 );
 expect(true, "未分類の取引に手でカテゴリを付けられる");
 
-// 重複・振替（004）
-await page.click('[data-page="pairs"]');
-await page.click('[data-testid="transfer-search"]');
-await page.waitForSelector('[data-testid="transfer-suggestion"]');
-const transferText = await page.textContent('[data-testid="transfer-suggestion"] >> nth=0');
-expect(transferText?.includes("¥5,000"), "Suica へのチャージ 5,000 円が振替の候補になる");
-await page.click('[data-testid="transfer-confirm"]');
-await page.waitForSelector('.notice:has-text("組を結びつけました")');
+// 振替（004・015）: 候補から結びつける。相手の記録がない引き落としはルールで振替にする
+await page.click('[data-page="ai"]');
+await page.click('[data-page="transactions"]');
+await page.fill('input[type="search"]', "Suica");
+await page.waitForSelector('table.ledger tbody tr:has-text("¥5,000")');
+await page.locator('table.ledger tbody tr:has-text("¥5,000") [data-testid="tx-pick"]').first().check();
+await page.click('[data-testid="partner-transfer"]');
+await page.waitForSelector('.notice:has-text("振替として結びつけました")');
+expect(true, "Suica へのチャージ 5,000 円を候補から振替にできる");
+await page.click('[data-testid="transfer-rules"] summary');
 await page.fill('[data-testid="transfer-pattern"]', "カードサービス");
 await page.click('[data-testid="transfer-rule-add"]');
 await page.waitForSelector('[data-testid="transfer-rules"] li:has-text("カードサービス")');
@@ -223,11 +251,65 @@ expect(
   /該当 [2-9]/.test(ruleText ?? ""),
   `振替ルールが Zaim と銀行 CSV の引き落としに適用される（${ruleText?.trim()}）`,
 );
-await shot("9-pairs");
-await page.click('[data-page="transactions"]');
+await shot("9-transfer-rules");
 await page.fill('input[type="search"]', "カードサービス");
 await page.waitForSelector('[data-testid="link-badge"]:text-is("振替で集計外")');
 expect(true, "一覧で「振替で集計外」と表示される");
+
+// 日付の修正（017）: 取り込み直しても重複せず、日付も戻らない
+await page.fill('input[type="search"]', "電池 単3");
+await page.waitForFunction(
+  () => document.querySelector('[data-testid="tx-count"]')?.textContent?.trim() === "1 件",
+);
+await page.click('[data-testid="date-edit"]');
+await page.fill('[data-testid="date-input"]', "2026-11-03");
+await page.click('[data-testid="date-save"]');
+await page.waitForSelector('[data-testid="date-edit"]:has-text("2026-11-03")');
+await page.click('[data-page="import"]');
+await page.setInputFiles('[data-testid="import-input"]', overlapFixture);
+await page.waitForSelector('[data-testid="import-results"] li:has-text("overlap.csv"):has-text("新規 0 件")');
+await page.click('[data-page="transactions"]');
+await page.fill('input[type="search"]', "電池 単3");
+await page.waitForFunction(
+  () => document.querySelector('[data-testid="tx-count"]')?.textContent?.trim() === "1 件",
+);
+expect(
+  (await page.textContent('[data-testid="date-edit"]'))?.includes("2026-11-03 修正済み"),
+  "直した日付は、取り込み直しても戻らず重複しない",
+);
+await page.click('[data-testid="date-edit"]');
+await shot("9b-date");
+await page.click('[data-testid="date-reset"]');
+await page.waitForSelector('.notice:has-text("元の日付（2026-11-05）に戻しました")');
+
+// お店・品目の修正（018）
+await page.click('[data-testid="store-edit"]');
+await page.fill('[data-testid="item-input"]', "電池 単3 4本");
+await page.click('[data-testid="store-save"]');
+await page.waitForSelector('[data-testid="store-edit"]:has-text("電池 単3 4本"):has-text("修正済み")');
+await page.click('[data-testid="store-edit"]');
+await shot("9d-store");
+await page.click('[data-testid="store-reset"]');
+await page.waitForSelector('[data-testid="store-edit"]:has-text("修正済み")', { state: "detached" });
+expect(true, "品目を直せて、取り込んだときの内容に戻せる");
+const options = page.locator("table.ledger tbody tr select").first();
+expect(
+  (await options.locator("optgroup").first().getAttribute("label")) === "よく使う" &&
+    (await options.locator("option").nth(1).textContent())?.match(/^\p{Extended_Pictographic}/u),
+  "カテゴリの選択肢は「よく使う」が先頭で、絵文字が付く",
+);
+
+// 除外ルール（017）
+await page.click('[data-testid="exclusion-rules"] summary');
+await page.selectOption('[data-testid="exclusion-kind"]', "payment");
+await page.fill('[data-testid="exclusion-store"]', "通販サイトA");
+await page.click('[data-testid="exclusion-add"]');
+await page.waitForSelector('[data-testid="excluded-badge"]');
+expect(true, "除外ルールに当てはまる取引に「ルールで集計外」と出る");
+await shot("9c-exclusion");
+await page.click('[data-testid="exclusion-rules"] li button');
+await page.waitForSelector('[data-testid="excluded-badge"]', { state: "detached" });
+expect(true, "ルールを消すと集計に戻る");
 
 // グラフ（006）
 await page.click('[data-page="charts"]');
@@ -348,6 +430,16 @@ expect(
   (await page.locator('[data-testid="sync-rakuten-card"] button:has-text("画面を開いて取得")').count()) === 1,
   "自動取得の画面に楽天銀行・楽天カードが出る",
 );
+for (const id of ["amazon", "rakuten-ichiba"])
+  expect(
+    (await page.locator(`[data-testid="sync-${id}"] input[type=checkbox]`).isChecked()) === false,
+    `${id} の購入履歴は、選ばない限り自動で取得しない（019）`,
+  );
+await page.click('[data-testid="passphrase"] summary');
+expect(
+  (await page.getAttribute('[aria-label="合言葉 1"]', "type")) === "text",
+  "合言葉の登録欄が、日本語入力を使える種類になっている",
+);
 await shot("16-sync");
 
 // 月の予算（011）: 今月の支出より小さい予算を決めると、ダッシュボードに超過が出る
@@ -364,7 +456,10 @@ const budgetCell = page.locator(
 );
 await budgetCell.fill("1,000");
 await budgetCell.press("Enter");
-await page.waitForSelector('[data-testid="budget-total"]:has-text("¥1,000")');
+await page.waitForSelector('[data-testid="budget-total"]:text-is("予算：1,000円")');
+expect(true, "支出のカテゴリの見出しが「予算：1,000円」になる");
+await page.waitForSelector('[data-testid="income-total"]:text-is("収入：0円")');
+expect(true, "収入のカテゴリの見出しに今月の収入が出る");
 await shot("17-budget");
 await page.click('[data-page="dashboard"]');
 await page.waitForSelector('[data-testid="budget-list"] li:has-text("超過")');
@@ -373,7 +468,63 @@ expect(
   budgetText?.includes("¥234 超過") && budgetText.includes("¥1,234 / ¥1,000"),
   `予算 1,000 円に対する超過が出る（${budgetText}）`,
 );
+await page.click('[data-testid="budget-list"] .budget-item');
+await page.waitForSelector('[data-testid="budget-details"]');
 await shot("18-dashboard-budget");
+await page.click('[data-testid="budget-edit-transactions"]');
+await page.waitForSelector('table.ledger tr:has-text("e2eテスト店")');
+expect(
+  (await page.inputValue('[data-testid="filter-month"]')) === thisMonth &&
+    (await page.textContent('[data-testid="tx-count"]'))?.trim() === "1 件",
+  "予算のカテゴリを押すと内訳が開き、その月・カテゴリの取引一覧へ移れる",
+);
+await page.click('[data-page="summary"]');
+await page.selectOption('[data-testid="summary-month"]', "2026-10");
+await page.locator('[data-testid="summary-edit"]').first().click();
+await page.waitForSelector("table.ledger tbody tr");
+expect(
+  (await page.inputValue('[data-testid="filter-month"]')) === "2026-10",
+  "月次集計の「修正」から取引一覧へ移れる",
+);
+
+// ダッシュボードの配置（018）
+await page.click('[data-page="dashboard"]');
+const panel = (id) => page.locator(`[data-panel="${id}"]`);
+await panel("budget").waitFor();
+const dragBy = async (locator, dx, dy) => {
+  await locator.scrollIntoViewIfNeeded();
+  const b = await locator.boundingBox();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width / 2 + dx, b.y + b.height / 2 + dy, { steps: 10 });
+  await page.mouse.up();
+};
+const pieBox = await panel("pie").boundingBox();
+await dragBy(panel("budget").locator(".panel-grip"), -pieBox.width, 0);
+const [b1, p1] = [await panel("budget").boundingBox(), await panel("pie").boundingBox()];
+expect(b1.x < pieBox.x + 5 && p1.y > b1.y, "パネルをドラッグすると動き、重なるパネルがよける");
+await page.selectOption('[data-testid="dashboard-month"]', "2026-10");
+await page.waitForSelector(".pie-legend");
+await dragBy(panel("pie").locator(".panel-resize"), -350, 0);
+await page.waitForSelector(".pie-legend", { state: "detached" });
+await shot("18b-dashboard-small");
+expect(true, "小さくすると円だけになる");
+await panel("pie").locator(".panel-resize").focus();
+for (let i = 0; i < 9; i++) await page.keyboard.press("ArrowRight");
+for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowDown");
+await page.waitForSelector('[data-testid="pie-details"]');
+await shot("18c-dashboard-large");
+expect(true, "大きくすると金額の大きい内訳も出る（矢印キーでも変えられる）");
+const placed = await panel("budget").getAttribute("style");
+await page.reload();
+await panel("budget").waitFor();
+expect((await panel("budget").getAttribute("style")) === placed, "配置は開き直しても残る");
+await page.click('[data-testid="layout-reset"]');
+await page.waitForFunction(
+  (old) => document.querySelector('[data-panel="budget"]')?.getAttribute("style") !== old,
+  placed,
+);
+expect(true, "配置を最初に戻せる");
 
 // 左の一覧の並べ替え（011）
 const navOrder = () => page.locator("[data-page]").evaluateAll((els) => els.map((e) => e.dataset.page));
@@ -407,12 +558,19 @@ await page.fill("#slack-url", "https://example.com/services/T0/B0/x");
 await page.press("#slack-url", "Enter");
 await page.waitForSelector('[data-testid="report-message"]:has-text("hooks.slack.com")');
 expect(true, "Slack の Webhook 以外の URL は登録できない");
+const owners = page.locator('[data-testid="report-owners"]');
+await owners.locator("summary").click();
+await owners.getByLabel("日用雑貨の割り振り").selectOption("二人共通");
+await owners.locator('tr:has-text("日用雑貨") select').evaluate((e) => e.value === "二人共通");
+await page.waitForTimeout(500);
 await page.click('[data-testid="report-this-week"]');
 await page.waitForSelector('[data-testid="report-draft"]');
 const draftText = await page.textContent('[data-testid="report-draft"]');
 expect(
-  draftText?.includes("支出 ¥1,234") && draftText.includes("¥234 超過") && draftText.includes("e2eテスト店"),
-  "今週のレポートに支出・予算の超過・大きな支出が出る",
+  draftText?.includes("二人共通 ¥1,234") &&
+    draftText.includes("¥234 超過") &&
+    !draftText.includes("e2eテスト店"),
+  "今週のレポートに割り振りと予算オーバーが出て、お店は出ない（020）",
 );
 await shot("20-report");
 
