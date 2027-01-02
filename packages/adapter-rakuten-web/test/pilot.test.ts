@@ -10,6 +10,7 @@ const page = (p: Partial<Snapshot>): Snapshot => ({
   password: false,
   challenge: false,
   passphrase: false,
+  periodEmpty: false,
   loginLink: null,
   statementLink: null,
   csvLink: null,
@@ -91,6 +92,16 @@ describe("Pilot", () => {
     expect(action).toMatchObject({ type: "needUser", reason: expect.stringContaining("質問「X」") });
     expect(action).not.toHaveProperty("loginFailed");
     expect(p.next(page({ statementLink: 3 }), 120_000)).toEqual({ type: "click", index: 3 });
+  });
+
+  it("期間の欄が空なら、入れてから CSV を押す。入らなければ利用者に任せ、済んだら続ける", () => {
+    const p = new Pilot(bank, true);
+    expect(p.next(page({ csvLink: 1, periodEmpty: true }), 0)).toEqual({ type: "period" });
+    expect(p.next(page({ csvLink: 1 }), 4000)).toEqual({ type: "click", index: 1 });
+    const q = new Pilot(bank, true);
+    q.next(page({ csvLink: 1, periodEmpty: true }), 0);
+    expect(q.next(page({ csvLink: 1, periodEmpty: true }), 4000).type).toBe("needUser");
+    expect(q.next(page({ csvLink: 1 }), 60_000)).toEqual({ type: "click", index: 1 });
   });
 
   it("ログイン情報がなければ利用者のログインを待つ", () => {

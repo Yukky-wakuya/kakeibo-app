@@ -277,7 +277,11 @@ importers:
         specifier: workspace:*
         version: link:../csv-kit
 
-  packages/adapter-rakuten-web: {}
+  packages/adapter-rakuten-web:
+    dependencies:
+      '@oiko/core':
+        specifier: workspace:*
+        version: link:../core
 
   packages/adapter-slack:
     dependencies:

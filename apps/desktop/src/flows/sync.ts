@@ -1,4 +1,4 @@
-import { Pilot, SITES, type Site, type SiteId } from "@oiko/adapter-rakuten-web";
+import { downloadPeriod, Pilot, SITES, type Site, type SiteId } from "@oiko/adapter-rakuten-web";
 import type { LedgerRepository } from "@oiko/core";
 import { useSyncExternalStore } from "react";
 import { errorMessage, localDate } from "../format";
@@ -15,6 +15,8 @@ export const syncKey = {
   auto: (id: SiteId) => `sync.${id}.auto`,
   lastAttempt: (id: SiteId) => `sync.${id}.lastAttempt`,
   lastSuccess: (id: SiteId) => `sync.${id}.lastSuccess`,
+  /** 最後に取得できた日（YYYY-MM-DD）。次に取る期間を決める */
+  successDate: (id: SiteId) => `sync.${id}.successDate`,
   /** 直近の失敗の理由。成功したら空 */
   problem: (id: SiteId) => `sync.${id}.problem`,
   /** ログインに失敗したため自動の実行を止めている */
@@ -104,6 +106,10 @@ async function drive(repo: LedgerRepository, site: Site, manual: boolean): Promi
         const reason = await syncWindow.passphrase(site.id);
         if (reason) pilot.passphraseFailed(reason);
       }
+      if (action.type === "period") {
+        const last = await repo.getSetting(syncKey.successDate(site.id));
+        await syncWindow.period(site.id, downloadPeriod(localDate(), last));
+      }
       if (action.type === "click") await syncWindow.click(site.id, action.index);
       if (action.type === "goto") await syncWindow.goto(site.id, action.url);
       if (Date.now() - began > (manual ? MANUAL_LIMIT : AUTO_LIMIT)) {
@@ -130,6 +136,7 @@ export async function syncSite(repo: LedgerRepository, id: SiteId, manual: boole
       syncKey.lastSuccess(id),
       `${new Date().toLocaleString("ja-JP")}（新規 ${added} 件）`,
     );
+    await repo.setSetting(syncKey.successDate(id), localDate());
     await repo.setSetting(syncKey.problem(id), "");
     await repo.setSetting(syncKey.blocked(id), "");
   } catch (e) {

@@ -35,6 +35,7 @@ pub fn run() {
             sync::sync_click,
             sync::sync_goto,
             sync::sync_login,
+            sync::sync_period,
             sync::passphrase::sync_passphrase,
             sync::passphrase::passphrase_save,
             sync::passphrase::passphrase_questions,

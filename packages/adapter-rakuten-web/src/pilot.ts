@@ -11,6 +11,8 @@ export interface Snapshot {
   challenge: boolean;
   /** 合言葉認証の画面（質問と答えの欄を見分けられたもの） */
   passphrase: boolean;
+  /** 明細の期間の欄があり、空のまま */
+  periodEmpty: boolean;
   /** 押してよいもの（種類ごとに最初の 1 つの番号） */
   loginLink: number | null;
   statementLink: number | null;
@@ -21,6 +23,7 @@ export type Action =
   | { type: "wait" }
   | { type: "login" }
   | { type: "passphrase" }
+  | { type: "period" }
   | { type: "click"; index: number }
   | { type: "goto"; url: string }
   | { type: "needUser"; reason: string; loginFailed?: boolean }
@@ -45,6 +48,7 @@ export class Pilot {
   private passphraseProblem: string | null = null;
   private loginLinkUsed = false;
   private statementUsed = false;
+  private periodSent = false;
   private csvAt: number | null = null;
   private page = 0;
   private opened = false;
@@ -91,6 +95,11 @@ export class Pilot {
       if (s.password || s.user) return this.login(s, now, act);
       if (s.csvLink !== null && this.onPage(s)) {
         if (this.csvAt === null) {
+          if (s.periodEmpty) {
+            if (this.periodSent) return this.stuck("期間を入力できませんでした。画面で期間を入れてください");
+            this.periodSent = true;
+            return act({ type: "period" });
+          }
           this.csvAt = now;
           return act({ type: "click", index: s.csvLink });
         }

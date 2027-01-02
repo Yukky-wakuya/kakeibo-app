@@ -128,7 +128,8 @@ pub fn sync_passphrase(app: AppHandle, id: String) -> Result<Option<String>, Str
         return Ok(Some("合言葉が登録されていません".into()));
     };
     let script = |args: &str| include_str!("passphrase.js").replace("__ARGS__", args);
-    let asked: Option<Vec<String>> = serde_json::from_str(&eval(&w, script("null"))?).unwrap_or(None);
+    let asked: Option<Vec<String>> =
+        eval(&w, script("null")).ok().and_then(|v| serde_json::from_str(&v).ok()).flatten();
     let Some(asked) = asked else {
         return Ok(Some("合言葉の画面を読み取れませんでした".into()));
     };
@@ -138,7 +139,7 @@ pub fn sync_passphrase(app: AppHandle, id: String) -> Result<Option<String>, Str
     };
     let fill = Fill { host, branch: &saved.branch, account: &saved.account, answers };
     let json = serde_json::to_string(&fill).map_err(|e| e.to_string())?;
-    let sent = eval(&w, script(&json))? == "true";
+    let sent = eval(&w, script(&json)).is_ok_and(|v| v == "true");
     Ok((!sent).then(|| "合言葉を入力できませんでした".into()))
 }
 
