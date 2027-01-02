@@ -44,7 +44,7 @@ export function ReportView() {
       <p className="hint">
         Slack と AI（Claude）に、収入・支出とカテゴリごとの金額、予算、大きな支出 5
         件の日付・お店・金額を送ります。口座とメモは送りません。振込の相手の名前は「振込」に置き換えます。AI
-        の API キーとモデルは「AI 分類」の設定を使います。
+        の使い方とモデルは「AI 分類」の設定を使います。
       </p>
       <Feedback result={result} loadError={state.error} testId="report-message" />
       {s && (

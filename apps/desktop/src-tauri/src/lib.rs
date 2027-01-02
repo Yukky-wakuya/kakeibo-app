@@ -1,6 +1,7 @@
-// Rust 側は、プラグインの登録・OS の資格情報ストア・Slack への送信・楽天のサイトを開く専用の窓だけを受け持つ。
+// Rust 側は、プラグインの登録・OS の資格情報ストア・Slack への送信・Claude Code の呼び出し・楽天のサイトを開く専用の窓だけを受け持つ。
 // ロジックはすべて TypeScript（packages/*）にある。
 
+mod claude_code;
 mod secrets;
 mod slack;
 mod sync;
@@ -26,6 +27,8 @@ pub fn run() {
             secrets::secret_set,
             secrets::secret_delete,
             secrets::claude_api_key,
+            claude_code::claude_plan_status,
+            claude_code::claude_plan_ask,
             slack::slack_post,
             sync::sync_open,
             sync::sync_snapshot,

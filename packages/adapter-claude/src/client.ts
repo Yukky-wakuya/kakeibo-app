@@ -9,8 +9,21 @@ export const CLAUDE_MODELS = [
 export type ClaudeModel = (typeof CLAUDE_MODELS)[number]["id"];
 export const DEFAULT_MODEL: ClaudeModel = "claude-opus-5-6";
 
-/** 1 往復だけの呼び出し。失敗は利用者に見せる日本語のエラーにする */
-export class ClaudeClient {
+export interface ClaudeRequest {
+  system: string;
+  content: string;
+  effort: "low" | "medium";
+  /** 指定すると、答えはこの JSON Schema に合う JSON になる */
+  schema?: Record<string, unknown>;
+}
+
+/** 1 往復だけの呼び出し。最後まで書かれた答えの文章を返し、失敗は利用者に見せる日本語のエラーにする */
+export interface ClaudeClient {
+  ask(request: ClaudeRequest): Promise<string>;
+}
+
+/** Claude API で呼び出す（使った分だけ料金がかかる） */
+export class ClaudeApiClient implements ClaudeClient {
   private readonly client: Anthropic;
 
   constructor(
@@ -22,13 +35,11 @@ export class ClaudeClient {
     this.client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true, ...(fetch ? { fetch } : {}) });
   }
 
-  /** 最後まで書かれた答えの文章を返す */
-  async ask(
-    system: string,
-    content: string,
-    output_config: Anthropic.Beta.BetaOutputConfig,
-  ): Promise<string> {
-    const response = await this.send(system, content, output_config);
+  async ask({ system, content, effort, schema }: ClaudeRequest): Promise<string> {
+    const response = await this.send(system, content, {
+      effort,
+      ...(schema ? { format: { type: "json_schema" as const, schema } } : {}),
+    });
     if (response.stop_reason !== "end_turn")
       throw new Error(`AI の答えを使えませんでした（${response.stop_reason}）。もう一度お試しください`);
     return response.content.findLast((b) => b.type === "text")?.text ?? "";
