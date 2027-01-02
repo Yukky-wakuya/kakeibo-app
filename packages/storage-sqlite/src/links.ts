@@ -1,17 +1,6 @@
-import {
-  type Link,
-  type LinkKind,
-  type LinkRepository,
-  type NewLink,
-  type NewTransferRule,
-  storeKey,
-  type TransferRule,
-} from "@oiko/core";
+import type { Link, LinkKind, LinkRepository, NewLink, NewTransferRule, TransferRule } from "@oiko/core";
 import type { SqlDriver, SqlValue } from "./driver";
-import { count, placeholders } from "./sql";
-
-/** 銀行の明細の表記の違い（半角カナ、カナの長音を「-」で書くもの）を吸収して比べるためのキー */
-const looseKey = (store: string) => storeKey(store).replace(/(?<=[ァ-ヴー])[-−‐]/g, "ー");
+import { count, looseKey, placeholders } from "./sql";
 
 export function linkStore(db: SqlDriver): LinkRepository {
   async function listLinks(kind?: LinkKind): Promise<Link[]> {

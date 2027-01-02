@@ -147,12 +147,18 @@ fn eval(w: &WebviewWindow, js: String) -> Result<String, String> {
         let _ = tx.send(v);
     })
     .map_err(|e| e.to_string())?;
-    rx.recv_timeout(Duration::from_secs(10)).map_err(|_| "timeout".into())
+    // ページの切り替えと重なるなどしてスクリプトが失敗すると、空の文字列が届く
+    match rx.recv_timeout(Duration::from_secs(10)) {
+        Ok(v) if v.is_empty() => Err("画面を読み取れませんでした".into()),
+        Ok(v) => Ok(v),
+        Err(_) => Err("timeout".into()),
+    }
 }
 
 fn snapshot_script() -> String {
     let passphrase = include_str!("passphrase.js").replace("__ARGS__", "null");
-    include_str!("snapshot.js").replace("__PASSPHRASE__", &passphrase)
+    let period = include_str!("period.js").replace("__ARGS__", "null");
+    include_str!("snapshot.js").replace("__PASSPHRASE__", &passphrase).replace("__PERIOD__", &period)
 }
 
 /// ページの状態（JSON）。読み込み中などで読めなければ "null"
@@ -188,6 +194,20 @@ pub fn sync_login(app: AppHandle, id: String) -> Result<(), String> {
     let c: Credentials = serde_json::from_str(&saved).map_err(|_| "ログイン情報を読めません")?;
     let json = serde_json::to_string(&c).map_err(|_| "ログイン情報を読めません")?;
     w.eval(include_str!("login.js").replace("__CREDENTIALS__", &json)).map_err(|e| e.to_string())
+}
+
+/// 明細の期間（YYYY-MM-DD）を、空の欄にだけ入れる
+#[tauri::command(async)]
+pub fn sync_period(app: AppHandle, id: String, from: String, to: String) -> Result<(), String> {
+    let site = site(&id)?;
+    let w = window(&app, &id)?;
+    let url = w.url().map_err(|e| e.to_string())?;
+    let host = url.host_str().unwrap_or("");
+    if url.scheme() != "https" || !site.login_hosts.contains(&host) {
+        return Err("いつもと違うサイトのため、期間を入れませんでした".into());
+    }
+    let args = serde_json::json!({ "host": host, "from": from, "to": to }).to_string();
+    w.eval(include_str!("period.js").replace("__ARGS__", &args)).map_err(|e| e.to_string())
 }
 
 #[tauri::command(async)]

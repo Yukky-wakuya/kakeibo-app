@@ -6,6 +6,7 @@ import {
   isDate,
 } from "@oiko/core";
 import type { SqlDriver } from "./driver";
+import { assertNoExclusionRule } from "./exclusions";
 import { count } from "./sql";
 
 export function accountStore(db: SqlDriver): AccountRepository {
@@ -34,6 +35,7 @@ export function accountStore(db: SqlDriver): AccountRepository {
   }
 
   async function deleteAccount(id: number, moveToId?: number): Promise<void> {
+    await assertNoExclusionRule(db, "account_id", [id]);
     const usage = await accountUsage(id);
     if (usage.transactions + usage.rules > 0) {
       if (moveToId === undefined)

@@ -5,6 +5,7 @@ import {
   type StoredDefinition,
 } from "@oiko/core";
 import type { SqlDriver } from "./driver";
+import { refreshExclusionStores } from "./exclusions";
 import { bool, chunks, placeholders } from "./sql";
 
 const categoryKey = (e: NormalizedEntry) => `${e.categoryKind}|${e.category}|${e.subcategory}`;
@@ -151,6 +152,8 @@ export function importStore(db: SqlDriver): ImportRepository {
         params,
       );
     }
+
+    await refreshExclusionStores(db);
 
     const newCount = fresh.length;
     const existingCount = input.entries.length - newCount;

@@ -1,4 +1,5 @@
 import type { SiteId, Snapshot } from "@oiko/adapter-rakuten-web";
+import type { Period } from "@oiko/core";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
@@ -13,6 +14,8 @@ export const syncWindow = {
   login: (id: SiteId) => invoke<void>("sync_login", { id }),
   /** 合言葉認証に答えて送る。答えられなければ理由が返る（答えは Rust だけが読む） */
   passphrase: (id: SiteId) => invoke<string | null>("sync_passphrase", { id }),
+  /** 明細の期間を、空の欄にだけ入れる */
+  period: (id: SiteId, { from, to }: Period) => invoke<void>("sync_period", { id, from, to }),
   close: (id: SiteId) => invoke<void>("sync_close", { id }),
 };
 

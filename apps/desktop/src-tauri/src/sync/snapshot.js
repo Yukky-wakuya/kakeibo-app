@@ -1,6 +1,7 @@
 // ページから操作に必要な情報だけを読む。押してよいのは、ここで番号を付けた 3 種類だけ（click.js が確かめる）。
 (() => {
-  if (location.protocol !== "https:") return null;
+  // ページの切り替え中は本文がまだない
+  if (location.protocol !== "https:" || !document.body) return null;
   const visible = (e) => {
     const r = e.getBoundingClientRect();
     const s = getComputedStyle(e);
@@ -22,6 +23,7 @@
     asks.test(body) && (texts.some((e) => !isUser(e)) || (password && !user && /第2パスワード/.test(body)));
 
   const questions = __PASSPHRASE__;
+  const period = __PERIOD__;
 
   for (const e of document.querySelectorAll("[data-oiko]")) delete e.dataset.oiko;
   const rules = {
@@ -43,10 +45,12 @@
   return {
     url: location.href,
     ready: document.readyState === "complete",
-    user,
+    // 日付の欄を、ログインや追加の認証の欄と取り違えない
+    user: user && period === null,
     password,
-    challenge,
+    challenge: challenge && period === null,
     passphrase: questions !== null,
+    periodEmpty: period === "empty",
     ...found,
   };
 })();
