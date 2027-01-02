@@ -59,7 +59,7 @@ describe("選んだ取引を組にする（015 US2）", () => {
   });
 
   it("照合: 請求を選び、ほかは明細になる", () => {
-    const rows = [row(1, 544), row(2, -63), row(3, 481)];
+    const rows = [row(1, 650), row(2, -50), row(3, 600)];
     expect(likelyCharge(rows)).toBe(3);
     expect(planLink(rows, { kind: "overlap", mainId: 3, prefer: "charge" })).toEqual({
       kind: "overlap",

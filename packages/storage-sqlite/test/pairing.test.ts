@@ -22,7 +22,7 @@ describe("取込元をまたぐ重複（004 US1）", () => {
     await importFile(importers, repo, "card.csv", read("mapped/rakuten-card.csv"));
     const zaim = (
       await repo.listTransactions({ from: "2026-11-01", to: "2026-11-02", sort: "import-order" })
-    ).filter((r) => r.sourceKind === "zaim-csv" && (r.amount === 4020 || r.amount === 3610));
+    ).filter((r) => r.sourceKind === "zaim-csv" && (r.amount === 4200 || r.amount === 3500));
     expect(zaim).toHaveLength(2);
     const before = (await repo.monthlySummary("2026-11")).expense;
     for (const row of zaim) {
@@ -31,7 +31,7 @@ describe("取込元をまたぐ重複（004 US1）", () => {
       expect([partner.sourceKind, partner.amount]).toEqual(["mapped:rakuten-card", row.amount]);
       await repo.createLink(planLink([partner, row], { kind: "duplicate" }));
     }
-    expect((await repo.monthlySummary("2026-11")).expense).toBe(before - 4020 - 3610);
+    expect((await repo.monthlySummary("2026-11")).expense).toBe(before - 4200 - 3500);
     const linked = await repo.listTransactions({ linked: true });
     expect(linked).toHaveLength(4);
     expect(await suggestPartners(repo, linked[0] as LedgerRow)).toEqual([]);

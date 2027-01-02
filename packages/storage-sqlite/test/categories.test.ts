@@ -10,7 +10,7 @@ describe("カテゴリ（US4）", () => {
     const tx = (await repo.listTransactions({ keyword: "AI SERVICE" }))[0];
     await repo.updateTransaction(tx?.id as number, { categoryId: ai });
     const nov = await repo.monthlySummary("2026-11");
-    expect(nov.expenseByCategory.find((c) => c.key === "サブスク")?.amount).toBe(3610);
+    expect(nov.expenseByCategory.find((c) => c.key === "サブスク")?.amount).toBe(3500);
     expect((await repo.listTransactions({ keyword: "AI SERVICE" }))[0]).toMatchObject({
       category: "サブスク",
       subcategory: "AI サービス",
@@ -38,7 +38,7 @@ describe("カテゴリ（US4）", () => {
     expect((await repo.listCategories()).some((c) => c.name === "食費")).toBe(false);
     expect(
       (await repo.monthlySummary("2026-10")).expenseByCategory.find((c) => c.key === "日用雑貨")?.amount,
-    ).toBe(481 + 2400);
+    ).toBe(600 + 2400);
   });
 
   it("重複名・種類違いの親は拒否する", async () => {

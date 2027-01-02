@@ -85,9 +85,9 @@ await shot("2-transactions");
 await page.click('[data-page="summary"]');
 await page.selectOption('[data-testid="summary-month"]', "2026-10");
 await page.waitForFunction(
-  () => document.querySelector('[data-testid="summary-expense"]')?.textContent === "¥110,071",
+  () => document.querySelector('[data-testid="summary-expense"]')?.textContent === "¥108,690",
 );
-expect(true, "2026年10月の支出 ¥110,071");
+expect(true, "2026年10月の支出 ¥108,690");
 expect(
   (await page.textContent('[data-testid="summary-income"]')) === "¥300,000",
   "2026年10月の収入 ¥300,000",
@@ -112,8 +112,8 @@ await page.click('[data-page="summary"]');
 await page.selectOption('[data-testid="summary-month"]', "2026-11");
 await page.waitForSelector('.card:has-text("カテゴリ別") th:has-text("サブスク")');
 expect(
-  (await page.textContent('.card:has-text("カテゴリ別")'))?.includes("¥3,610"),
-  "付け替えた取引が 11 月の「サブスク」に ¥3,610",
+  (await page.textContent('.card:has-text("カテゴリ別")'))?.includes("¥3,500"),
+  "付け替えた取引が 11 月の「サブスク」に ¥3,500",
 );
 
 // 手で決めた分類が固定される（009）
@@ -134,19 +134,19 @@ expect(
 );
 await page.click('[data-page="transactions"]');
 await page.fill('input[type="search"]', "通販サイトA");
-const charge481 = page.locator(
-  'table.ledger tbody tr:has([aria-label^="2026-10-13 通販サイトA"]):has(td.amount:text-is("¥481"))',
+const charge600 = page.locator(
+  'table.ledger tbody tr:has([aria-label^="2026-10-13 通販サイトA"]):has(td.amount:text-is("¥600"))',
 );
-await charge481.locator('[data-testid="tx-pick"]').check();
+await charge600.locator('[data-testid="tx-pick"]').check();
 await page.waitForSelector('[data-testid="partner-overlap"]');
 const partners = await page.textContent('[data-testid="partners"]');
 expect(
-  partners?.includes("¥544") && partners.includes("607"),
-  "請求 481 円の候補に明細 544・544・-607 が出る",
+  partners?.includes("¥650") && partners.includes("700"),
+  "請求 600 円の候補に明細 650・650・-700 が出る",
 );
 await shot("6-partners");
 await page
-  .locator('.link-row:has-text("607"):has([data-testid="partner-overlap"])')
+  .locator('.link-row:has-text("700"):has([data-testid="partner-overlap"])')
   .locator("button")
   .click();
 await page.waitForSelector('.notice:has-text("照合として結びつけました")');
@@ -159,9 +159,9 @@ await page.waitForSelector('.notice:has-text("解除しました")');
 await page.waitForSelector('[data-testid="link-badge"]', { state: "detached" });
 expect(true, "解除すると印が消える");
 // 絞り込みを変えながら手で選んで結びつける
-await charge481.locator('[data-testid="tx-pick"]').check();
+await charge600.locator('[data-testid="tx-pick"]').check();
 await page.fill('input[type="search"]', "ドラッグストアC");
-await page.waitForFunction(() => !document.querySelector("table.ledger")?.textContent?.includes("¥481"));
+await page.waitForFunction(() => !document.querySelector("table.ledger")?.textContent?.includes("¥600"));
 await page
   .locator('table.ledger tbody tr:has(.account:has-text("通販モールB")) [data-testid="tx-pick"]')
   .first()

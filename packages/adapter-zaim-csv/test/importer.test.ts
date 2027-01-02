@@ -41,7 +41,7 @@ describe("ZaimCsvImporter", () => {
     expect(entries[1]?.contentKey).toBe(entries[2]?.contentKey);
     expect([entries[1]?.occurrence, entries[2]?.occurrence]).toEqual([1, 2]);
     // マイナス・0 円・引用符・改行を含む値
-    expect(entries.find((e) => e.item === "ポイント利用")?.amount).toBe(-607);
+    expect(entries.find((e) => e.item === "ポイント利用")?.amount).toBe(-700);
     expect(entries.find((e) => e.item.startsWith("ティーバッグ"))?.amount).toBe(0);
     expect(entries.find((e) => e.item.includes("ふるさと納税"))?.item).toBe(
       '【ふるさと納税】"ランキング1位!" 果物 2kg',
@@ -54,7 +54,7 @@ describe("ZaimCsvImporter", () => {
       toAccount: "財布",
       category: null,
     });
-    expect(entries.filter((e) => e.kind === "balance").map((e) => e.amount)).toEqual([481, 15400]);
+    expect(entries.filter((e) => e.kind === "balance").map((e) => e.amount)).toEqual([600, 12000]);
     expect(entries.filter((e) => !e.includeInTotals)).toHaveLength(4);
     // 財布払いのお店 "-" は空文字
     expect(entries.find((e) => e.fromAccount === "財布")?.store).toBe("");

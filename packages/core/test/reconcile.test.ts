@@ -8,40 +8,40 @@ const d = (id: number, date: string, amount: number): MatchItem => ({ id, date, 
 describe("findOverlapCandidates", () => {
   it("1 件 ⇄ 1 件（請求が翌日）", () => {
     expect(
-      findOverlapCandidates([d(1, "2026-10-10", 1599)], [d(9, "2026-10-11", 1599)], { windowDays: 7 }),
+      findOverlapCandidates([d(1, "2026-10-10", 1600)], [d(9, "2026-10-11", 1600)], { windowDays: 7 }),
     ).toEqual([{ chargeId: 9, detailIds: [1], ambiguous: false }]);
   });
 
   it("マイナスを含む複数の明細の合計 ⇄ 1 件の請求", () => {
-    const details = [d(1, "2026-10-12", 544), d(2, "2026-10-12", 544), d(3, "2026-10-12", -607)];
-    expect(findOverlapCandidates(details, [d(9, "2026-10-13", 481)], { windowDays: 7 })).toEqual([
+    const details = [d(1, "2026-10-12", 650), d(2, "2026-10-12", 650), d(3, "2026-10-12", -700)];
+    expect(findOverlapCandidates(details, [d(9, "2026-10-13", 600)], { windowDays: 7 })).toEqual([
       { chargeId: 9, detailIds: [1, 2, 3], ambiguous: false },
     ]);
   });
 
   it("請求が明細より前でも許容幅内なら結びつける。幅の外は使わない", () => {
-    const details = [d(1, "2026-10-21", 3158), d(2, "2026-10-21", -28), d(3, "2026-11-20", 3130)];
-    expect(findOverlapCandidates(details, [d(9, "2026-10-14", 3130)], { windowDays: 7 })).toEqual([
+    const details = [d(1, "2026-10-21", 2920), d(2, "2026-10-21", -20), d(3, "2026-11-20", 2900)];
+    expect(findOverlapCandidates(details, [d(9, "2026-10-14", 2900)], { windowDays: 7 })).toEqual([
       { chargeId: 9, detailIds: [1, 2], ambiguous: false },
     ]);
-    expect(findOverlapCandidates(details, [d(9, "2026-10-14", 3130)], { windowDays: 6 })).toEqual([]);
+    expect(findOverlapCandidates(details, [d(9, "2026-10-14", 2900)], { windowDays: 6 })).toEqual([]);
   });
 
   it("0 円の明細は使わない", () => {
-    const details = [d(1, "2026-10-21", 0), d(2, "2026-10-21", 3130)];
+    const details = [d(1, "2026-10-21", 0), d(2, "2026-10-21", 2900)];
     expect(
-      findOverlapCandidates(details, [d(9, "2026-10-21", 3130)], { windowDays: 7 })[0]?.detailIds,
+      findOverlapCandidates(details, [d(9, "2026-10-21", 2900)], { windowDays: 7 })[0]?.detailIds,
     ).toEqual([2]);
   });
 
   it("件数の少ない組み合わせを優先し、同点の別解は要確認にする", () => {
     const details = [
-      d(1, "2026-11-05", 990),
-      d(2, "2026-11-09", 990),
+      d(1, "2026-11-05", 880),
+      d(2, "2026-11-09", 880),
       d(3, "2026-11-07", 500),
-      d(4, "2026-11-07", 490),
+      d(4, "2026-11-07", 380),
     ];
-    expect(findOverlapCandidates(details, [d(9, "2026-11-07", 990)], { windowDays: 7 })).toEqual([
+    expect(findOverlapCandidates(details, [d(9, "2026-11-07", 880)], { windowDays: 7 })).toEqual([
       { chargeId: 9, detailIds: [1], ambiguous: true },
     ]);
   });

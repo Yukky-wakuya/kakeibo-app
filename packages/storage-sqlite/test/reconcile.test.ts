@@ -27,29 +27,29 @@ describe("重なりの照合（002・015）", () => {
       (await suggestPartners(repo, charge(amount)))
         .filter((s) => s.kind === "overlap")
         .map((s) => [s.partners.map((d) => d.amount), s.ambiguous]);
-    expect(await details(1599)).toEqual([[[1599], false]]);
-    expect(await details(481)).toContainEqual([[544, 544, -607], false]);
-    expect(await details(3130)).toEqual([[[3158, -28], false]]);
-    expect(await details(990)).toEqual([[[990], true]]);
+    expect(await details(1600)).toEqual([[[1600], false]]);
+    expect(await details(600)).toContainEqual([[650, 650, -700], false]);
+    expect(await details(2900)).toEqual([[[2920, -20], false]]);
+    expect(await details(880)).toEqual([[[880], true]]);
   });
 
   it("結びつけると使わない側が集計から外れ、切り替え・解除ができる", async () => {
     const { repo, charge } = await setup();
     const before = await summary(repo, "2026-10");
     const beauty = (s: typeof before) => s.expenseByCategory.find((c) => c.key === "美容・衣服")?.amount ?? 0;
-    await linkSuggested(repo, charge(481));
-    expect((await summary(repo, "2026-10")).expense).toBe(before.expense - 481);
-    // 10/11 の組: 請求 1599 は利用者が「集計に含めない」にしている
-    const id = await linkSuggested(repo, charge(1599));
+    await linkSuggested(repo, charge(600));
+    expect((await summary(repo, "2026-10")).expense).toBe(before.expense - 600);
+    // 10/11 の組: 請求 1600 は利用者が「集計に含めない」にしている
+    const id = await linkSuggested(repo, charge(1600));
     await repo.setLinkCountedRole(id, "charge");
-    expect(beauty(await summary(repo, "2026-10"))).toBe(beauty(before) - 1599);
+    expect(beauty(await summary(repo, "2026-10"))).toBe(beauty(before) - 1600);
     await repo.deleteLink(id);
     expect(beauty(await summary(repo, "2026-10"))).toBe(beauty(before));
   });
 
   it("別の組に属する取引は新しい組に入れられない", async () => {
     const { repo, charge } = await setup();
-    const stale = charge(1599);
+    const stale = charge(1600);
     await linkSuggested(repo, stale);
     const other = (await repo.listTransactions({ keyword: "スーパーみどり" }))[0] as LedgerRow;
     // 選んだ後にほかの操作で組に入っていた場合は、保存するときに断る
@@ -70,10 +70,10 @@ describe("重なりの照合（002・015）", () => {
 
   it("一覧に組の情報が付き、外れた側は集計に数えない", async () => {
     const { repo, charge } = await setup();
-    await linkSuggested(repo, charge(481));
+    await linkSuggested(repo, charge(600));
     const rows = await repo.listTransactions({ linked: true, sort: "import-order" });
     expect(rows).toHaveLength(4);
-    expect(rows.find((r) => r.amount === 481)?.link).toMatchObject({
+    expect(rows.find((r) => r.amount === 600)?.link).toMatchObject({
       kind: "overlap",
       role: "charge",
       counted: false,

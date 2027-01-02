@@ -111,7 +111,7 @@ describe("findTransferPairs", () => {
 describe("storeDistance", () => {
   it("全角半角・空白・包含を同じとみなす", () => {
     expect(storeDistance("ｶﾌｪ そら", "カフェそら")).toBe(0);
-    expect(storeDistance("楽天24", "楽天24 ドリンク館")).toBe(0);
+    expect(storeDistance("サンプル店", "サンプル店 駅前館")).toBe(0);
     expect(storeDistance("A", "B")).toBe(1);
   });
 });

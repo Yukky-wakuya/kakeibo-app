@@ -156,7 +156,7 @@ function Editor(props: {
             <input
               value={def.name}
               onChange={(e) => setDef({ ...def, name: e.target.value })}
-              placeholder="例: イオン銀行 普通預金"
+              placeholder="例: サンプル銀行 普通預金"
               data-testid="format-name"
             />
           </label>
@@ -165,7 +165,7 @@ function Editor(props: {
             <input
               value={def.account}
               onChange={(e) => setDef({ ...def, account: e.target.value })}
-              placeholder="例: イオン銀行"
+              placeholder="例: サンプル銀行"
               data-testid="format-account"
             />
           </label>
