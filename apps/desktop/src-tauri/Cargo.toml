@@ -1,6 +1,6 @@
 [package]
 name = "oiko"
-version = "0.1.0"
+version = "1.0.0"
 description = "Oiko 家計簿"
 authors = ["Oiko"]
 edition = "2024"

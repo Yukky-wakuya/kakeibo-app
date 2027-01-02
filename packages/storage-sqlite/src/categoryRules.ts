@@ -45,19 +45,24 @@ export function categoryRuleStore(db: SqlDriver): ClassificationRepository {
   /** 同じキーになるお店の表記（キーの計算は SQL ではできないため、表記の一覧から選ぶ） */
   async function spellings(key: string, kind: string): Promise<string[]> {
     const rows = await db.select<{ store: string }>(
-      "SELECT DISTINCT store FROM transactions WHERE kind = ? AND store <> ''",
+      "SELECT DISTINCT class_text AS store FROM transactions WHERE kind = ? AND class_text <> ''",
       [kind],
     );
     return rows.map((r) => r.store).filter((s) => storeKey(s) === key);
   }
 
   async function uncategorizedStores(extra = "") {
-    const rows = await db.select<{ store: string; kind: CategoryRule["kind"] }>(
-      `SELECT DISTINCT t.store, t.kind FROM transactions t
-       WHERE t.category_id IS NULL AND t.store <> '' AND t.kind IN ('payment', 'income')${extra}
-       ORDER BY t.store, t.kind`,
+    const rows = await db.select<{ store: string; kind: CategoryRule["kind"]; by_item: number }>(
+      `SELECT t.class_text AS store, t.kind, MAX(t.by_item) AS by_item FROM transactions t
+       WHERE t.category_id IS NULL AND t.class_text <> '' AND t.kind IN ('payment', 'income')${extra}
+       GROUP BY t.class_text, t.kind ORDER BY t.class_text, t.kind`,
     );
-    return rows.map((r) => ({ ...r, storeKey: storeKey(r.store) }));
+    return rows.map((r) => ({
+      store: r.store,
+      kind: r.kind,
+      isItem: r.by_item === 1,
+      storeKey: storeKey(r.store),
+    }));
   }
 
   async function applyCategoryRules(): Promise<number> {
@@ -67,7 +72,7 @@ export function categoryRuleStore(db: SqlDriver): ClassificationRepository {
       const categoryId = rules.get(`${s.kind}|${s.storeKey}`);
       if (categoryId === undefined || categoryId === null) continue;
       const r = await db.execute(
-        "UPDATE transactions SET category_id = ? WHERE category_id IS NULL AND store = ? AND kind = ?",
+        "UPDATE transactions SET category_id = ? WHERE category_id IS NULL AND class_text = ? AND kind = ?",
         [categoryId, s.store, s.kind],
       );
       count += r.rowsAffected;
@@ -76,7 +81,7 @@ export function categoryRuleStore(db: SqlDriver): ClassificationRepository {
   }
 
   async function fillCategoriesFromHistory(batchId?: number): Promise<number> {
-    const target = `category_id IS NULL AND store <> '' AND kind IN ('payment', 'income')${
+    const target = `category_id IS NULL AND class_text <> '' AND kind IN ('payment', 'income')${
       batchId === undefined ? "" : " AND raw_entry_id IN (SELECT id FROM raw_entries WHERE batch_id = ?)"
     }`;
     const params = batchId === undefined ? [] : [batchId];
@@ -84,7 +89,7 @@ export function categoryRuleStore(db: SqlDriver): ClassificationRepository {
     await db.execute(
       `UPDATE transactions SET category_id = (
          SELECT h.category_id FROM transactions h
-         WHERE h.store = transactions.store AND h.kind = transactions.kind AND h.category_id IS NOT NULL
+         WHERE h.class_text = transactions.class_text AND h.kind = transactions.kind AND h.category_id IS NOT NULL
          GROUP BY h.category_id ORDER BY COUNT(*) DESC, MAX(h.id) DESC LIMIT 1)
        WHERE ${target}`,
       params,
@@ -107,7 +112,7 @@ export function categoryRuleStore(db: SqlDriver): ClassificationRepository {
 
   async function assignCategory(transactionId: number, categoryId: number | null): Promise<number> {
     const [tx] = await db.select<{ store: string; kind: string }>(
-      "SELECT store, kind FROM transactions WHERE id = ?",
+      "SELECT class_text AS store, kind FROM transactions WHERE id = ?",
       [transactionId],
     );
     if (!tx) throw new Error("取引が見つかりません");
@@ -132,7 +137,7 @@ export function categoryRuleStore(db: SqlDriver): ClassificationRepository {
     for (const store of await spellings(key, tx.kind)) {
       const r = await db.execute(
         `UPDATE transactions SET category_id = ?
-         WHERE id <> ? AND store = ? AND kind = ? AND (category_id IS NULL OR category_id = ?)
+         WHERE id <> ? AND class_text = ? AND kind = ? AND (category_id IS NULL OR category_id = ?)
            AND category_id IS NOT ?`,
         [categoryId, transactionId, store, tx.kind, replaced, categoryId],
       );

@@ -1,7 +1,7 @@
 import { CLAUDE_MODELS } from "@oiko/adapter-claude";
 import { useState } from "react";
 import { Feedback } from "../components/Feedback";
-import { AI_AUTO, AI_MODEL, AI_PROVIDER, aiSettings } from "../flows/ai";
+import { AI_AUTO, AI_ITEMS, AI_MODEL, AI_PROVIDER, aiSettings } from "../flows/ai";
 import { classify } from "../flows/importFlow";
 import { useRevision } from "../hooks/revision";
 import { useAction } from "../hooks/useAction";
@@ -53,7 +53,7 @@ export function AiView() {
       <p className="hint">
         一度分類したお店は下の一覧に固定され、次からは AI を使わずに分類します。AI
         に聞くのは、初めて見るお店だけです。
-        分類のために送るのはお店の名前・支出か収入か・カテゴリ名だけで、金額・日付・口座は送りません。個人名を含むことがある振込の明細も送りません。
+        分類のために送るのはお店の名前・支出か収入か・カテゴリ名だけで、金額・日付・口座は送りません。個人名を含むことがある振込の明細も送りません。通販（Amazon・楽天市場）の購入履歴は、お店ではなく商品名で分類します。商品名は、下で選んだときだけ送ります。
       </p>
       <Feedback result={result} loadError={state.error} testId="ai-message" />
       {s && (
@@ -169,6 +169,19 @@ export function AiView() {
               />
               取り込んだ後に自動で分類する
             </label>
+            <label className="setting" data-testid="ai-items">
+              <input
+                type="checkbox"
+                checked={s.items}
+                onChange={(e) => {
+                  const v = e.target.checked ? "on" : "off";
+                  void run(async () => {
+                    await repo.setSetting(AI_ITEMS, v);
+                  });
+                }}
+              />
+              通販で買った商品の名前も AI に送って分類する
+            </label>
             <button
               type="button"
               className="primary"
@@ -177,7 +190,8 @@ export function AiView() {
               onClick={() =>
                 void run(async () => {
                   const r = await classify(repo);
-                  const held = r.withheld > 0 ? `。振込のお店 ${r.withheld} 件は送っていません` : "";
+                  const held =
+                    r.withheld > 0 ? `。振込のお店・通販の商品 ${r.withheld} 件は送っていません` : "";
                   return `${r.categorized} 件の取引を分類しました（AI に聞いたお店 ${r.asked} 件、分類できた ${r.decided} 件${held}）`;
                 })
               }

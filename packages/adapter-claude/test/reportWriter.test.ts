@@ -10,9 +10,8 @@ const facts: WeeklyFacts = {
   expense: 800,
   previousIncome: 0,
   previousExpense: 0,
-  categories: [{ name: "食費", amount: 800, previous: 0 }],
-  budgets: [],
-  largest: [],
+  owners: [{ name: "二人共通", amount: 800, previous: 0 }],
+  overBudget: null,
 };
 
 function setup(text: string, stop = "end_turn") {

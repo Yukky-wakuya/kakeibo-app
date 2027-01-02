@@ -3,6 +3,7 @@ import { SlackNotifier } from "@oiko/adapter-slack";
 import {
   dueWeek,
   type LedgerRepository,
+  type OwnerSettings,
   type Period,
   previousWeek,
   type Report,
@@ -17,6 +18,8 @@ import { aiClient } from "./ai";
 import { isSyncing } from "./sync";
 
 export const reportKey = {
+  /** 支出の割り振り（OwnerSettings の JSON） */
+  owners: "report.owners",
   /** "off" なら自動で送らない */
   auto: "report.auto",
   /** 最後に送った週の月曜日 */
@@ -39,6 +42,11 @@ export interface SentReport extends Report {
   sentAt: string;
 }
 
+export async function ownerSettings(repo: LedgerRepository): Promise<OwnerSettings> {
+  const saved = await repo.getSetting(reportKey.owners);
+  return saved ? (JSON.parse(saved) as OwnerSettings) : { people: [], assigned: {} };
+}
+
 async function write(repo: LedgerRepository, facts: WeeklyFacts): Promise<Draft> {
   const period = { from: facts.from, to: facts.to };
   try {
@@ -52,7 +60,7 @@ async function write(repo: LedgerRepository, facts: WeeklyFacts): Promise<Draft>
 }
 
 export const draftReport = async (repo: LedgerRepository, period: Period) =>
-  write(repo, await weeklyFacts(repo, period));
+  write(repo, await weeklyFacts(repo, period, await ownerSettings(repo)));
 
 export async function sendReport(repo: LedgerRepository, { period, report }: Draft): Promise<void> {
   if (isTestDatabase()) throw new Error("テスト用のデータは送りません");
@@ -81,7 +89,7 @@ export async function reportDue(repo: LedgerRepository): Promise<boolean> {
       reportedWeek: await repo.getSetting(reportKey.week),
     });
     if (!week || !(await hasSecret("slack"))) return false;
-    const facts = await weeklyFacts(repo, week);
+    const facts = await weeklyFacts(repo, week, await ownerSettings(repo));
     if (facts.count === 0) return false;
     await repo.setSetting(reportKey.lastAttempt, today);
     try {

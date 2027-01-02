@@ -68,8 +68,12 @@ describe("除外ルール（017 US2）", () => {
     expect(rows.length).toBeGreaterThan(0);
     expect(rows.every((r) => r.exclusionRuleId !== null)).toBe(true);
     expect((await all(repo)).some((r) => r.exclusionRuleId === null)).toBe(true);
-    const facts = await weeklyFacts(repo, { from: "2026-11-16", to: "2026-11-22" });
-    expect([facts.expense, facts.count, facts.largest]).toEqual([0, 0, []]);
+    const facts = await weeklyFacts(
+      repo,
+      { from: "2026-11-16", to: "2026-11-22" },
+      { people: [], assigned: {} },
+    );
+    expect([facts.expense, facts.count]).toEqual([0, 0]);
   });
 
   it("条件はすべて満たすものだけ。種類・口座でも絞れる", async () => {
@@ -99,5 +103,39 @@ describe("除外ルール（017 US2）", () => {
     });
     await expect(repo.deleteCategory(sub?.parentId as number, other?.id)).rejects.toThrow("除外ルール");
     await expect(repo.deleteAccount(account?.id as number, target?.id)).rejects.toThrow("除外ルール");
+  });
+});
+
+describe("お店・品目の修正（018）", () => {
+  it("再取り込みしても増えず戻らない。元の名前に戻せて、除外ルールは直した名前で判定する", async () => {
+    const { repo } = await newRepo();
+    await importFixture(repo);
+    const before = await all(repo);
+    const row = before.find((r) => r.kind === "payment" && r.store) as LedgerRow;
+    await repo.createExclusionRule({ ...EVERY, storePattern: "直したお店" });
+    await repo.updateTransaction(row.id, { store: "直したお店", item: "りんご" });
+    expect((await importFixture(repo)).newCount).toBe(0);
+    const edited = (await all(repo)).find((r) => r.id === row.id);
+    expect(edited).toMatchObject({
+      store: "直したお店",
+      originalStore: row.store,
+      item: "りんご",
+      originalItem: row.item,
+    });
+    expect(edited?.exclusionRuleId).not.toBeNull();
+    await repo.updateTransaction(row.id, { store: row.store, item: row.item });
+    expect((await all(repo)).find((r) => r.id === row.id)).toEqual(row);
+  });
+
+  it("よく使うカテゴリを、使った件数の多い順に返す", async () => {
+    const { repo } = await newRepo();
+    await importFixture(repo);
+    const count = new Map<number, number>();
+    for (const r of await all(repo))
+      if (r.categoryId !== null) count.set(r.categoryId, (count.get(r.categoryId) ?? 0) + 1);
+    const ids = await repo.listFrequentCategories();
+    expect(ids).toHaveLength(count.size);
+    const counts = ids.map((id) => count.get(id) ?? 0);
+    expect(counts).toEqual([...counts].sort((a, b) => b - a));
   });
 });

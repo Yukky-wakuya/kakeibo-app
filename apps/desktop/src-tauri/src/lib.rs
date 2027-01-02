@@ -1,4 +1,4 @@
-// Rust 側は、プラグインの登録・OS の資格情報ストア・Slack への送信・Claude Code の呼び出し・楽天のサイトを開く専用の窓だけを受け持つ。
+// Rust 側は、プラグインの登録・OS の資格情報ストア・Slack への送信・Claude Code の呼び出し・楽天・Amazon のサイトを開く専用の窓だけを受け持つ。
 // ロジックはすべて TypeScript（packages/*）にある。
 
 mod claude_code;
@@ -36,13 +36,15 @@ pub fn run() {
             sync::sync_goto,
             sync::sync_login,
             sync::sync_period,
+            sync::sync_orders,
+            sync::sync_outline,
             sync::passphrase::sync_passphrase,
             sync::passphrase::passphrase_save,
             sync::passphrase::passphrase_questions,
             sync::sync_show,
             sync::sync_close,
         ])
-        // 楽天の窓だけが残ると、本体のないまま動き続け、次の起動でも本体が開かない
+        // 専用の窓だけが残ると、本体のないまま動き続け、次の起動でも本体が開かない
         .on_window_event(|window, event| {
             use tauri::Manager;
             if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {

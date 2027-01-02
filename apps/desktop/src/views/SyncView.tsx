@@ -1,4 +1,5 @@
 import { SITES, type Site } from "@oiko/adapter-rakuten-web";
+import { SHOPS, type Shop } from "@oiko/adapter-shop-web";
 import { invoke } from "@tauri-apps/api/core";
 import { useState } from "react";
 import { Feedback } from "../components/Feedback";
@@ -120,6 +121,54 @@ function PassphraseForm({ run }: { run: (task: () => Promise<unknown>) => Promis
   );
 }
 
+function ShopCard({ shop }: { shop: Shop }) {
+  const { repo } = useServices();
+  const { revision } = useRevision();
+  const { result, run } = useAction();
+  const running = useSyncRunning();
+  const state = useData(
+    async () => ({
+      auto: (await repo.getSetting(syncKey.auto(shop.id))) === "on",
+      success: await repo.getSetting(syncKey.lastSuccess(shop.id)),
+      problem: await repo.getSetting(syncKey.problem(shop.id)),
+    }),
+    [revision, running === null],
+  );
+  const s = state.data;
+  if (!s) return <Feedback loadError={state.error} />;
+  const mine = running?.id === shop.id;
+  return (
+    <div className="card settings" data-testid={`sync-${shop.id}`}>
+      <h2>{shop.name}の購入履歴</h2>
+      <button
+        type="button"
+        className="primary"
+        disabled={running !== null}
+        onClick={() => void run(() => syncSite(repo, shop.id, true))}
+      >
+        画面を開いて取得
+      </button>
+      <label className="setting">
+        <input
+          type="checkbox"
+          checked={s.auto}
+          onChange={(e) => {
+            const v = e.target.checked ? "on" : "off";
+            void run(async () => {
+              await repo.setSetting(syncKey.auto(shop.id), v);
+            });
+          }}
+        />
+        毎日 1 回、自動で取得する（前のログインが残っている間だけ）
+      </label>
+      {mine && <p className="notice">{running.message}</p>}
+      <Feedback result={result} />
+      {!mine && s.problem && <p className="error">前回は取得できませんでした: {s.problem}</p>}
+      <p className="muted">最後に取得できた日時: {s.success ?? "まだありません"}</p>
+    </div>
+  );
+}
+
 function SiteCard({ site }: { site: Site }) {
   const { repo } = useServices();
   const { revision } = useRevision();
@@ -232,6 +281,24 @@ export function SyncView() {
       </p>
       {SITES.map((s) => (
         <SiteCard key={s.id} site={s} />
+      ))}
+      <h2>通販の購入履歴</h2>
+      <p className="hint">
+        購入履歴のページを Oiko
+        の中の専用の窓で開き、注文日・注文番号・商品名・値段・支払額だけを読んで、商品ごとの明細にします。住所や支払い方法は読みません。ログインは画面でご自分で行ってください。ID
+        とパスワードは Oiko に保存しませんが、ログインした状態はこの PC
+        の専用の窓に残ります。取り込むのは先月の初日からの注文です（Amazon は長くても直近 3 か月）。Kindle
+        などのデジタル注文は対象外です。
+      </p>
+      <p className="hint">
+        カードや銀行の請求と金額が合う注文は自動で結びつけ、二重に数えません。金額が合わないもの（ポイント払いを後で変えたなど）や相手が
+        1 つに決まらないものは結びつけないので、取引一覧で結びつけてください。
+      </p>
+      <p className="hint">
+        サイトの利用規約は、プログラムによるデータの収集を制限していることがあります。規約を確かめたうえで、ご自分の判断で使ってください。
+      </p>
+      {SHOPS.map((s) => (
+        <ShopCard key={s.id} shop={s} />
       ))}
       <label className="setting">
         <input

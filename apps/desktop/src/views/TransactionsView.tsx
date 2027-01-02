@@ -6,11 +6,13 @@ import { DateCell } from "../components/DateCell";
 import { ExclusionRules } from "../components/ExclusionRules";
 import { Feedback } from "../components/Feedback";
 import { LinkPanel } from "../components/LinkPanel";
+import { StoreCell } from "../components/StoreCell";
 import { TransferRules } from "../components/TransferRules";
 import { KIND_LABEL, LINK_LABEL, monthLabel, yen } from "../format";
 import { useRevision } from "../hooks/revision";
 import { type Run, useAction } from "../hooks/useAction";
 import { useData } from "../hooks/useData";
+import { useLedgerTarget } from "../navigation";
 import { useServices } from "../services";
 
 const PAGE = 200;
@@ -18,6 +20,7 @@ const PAGE = 200;
 function Row({
   row,
   categories,
+  frequent,
   style,
   run,
   picked,
@@ -26,6 +29,7 @@ function Row({
 }: {
   row: LedgerRow;
   categories: Category[];
+  frequent: number[];
   style: (categoryId: number | null) => CategoryStyle;
   run: Run;
   picked: boolean;
@@ -63,13 +67,12 @@ function Row({
       <td>
         {row.categoryKind ? (
           <div className="category-cell">
-            <span className="cat-icon" style={{ borderColor: style(row.categoryId).color }}>
-              {style(row.categoryId).icon ?? ""}
-            </span>
+            <span className="cat-icon" style={{ borderColor: style(row.categoryId).color }} />
             <CategorySelect
               categories={categories}
               kind={row.categoryKind}
               value={row.categoryId}
+              frequent={frequent}
               onChange={(id) => void assign(id)}
             />
           </div>
@@ -79,8 +82,7 @@ function Row({
       </td>
       <td className="account">{account}</td>
       <td className="store">
-        <div>{row.store}</div>
-        {row.item && <div className="sub">{row.item}</div>}
+        <StoreCell row={row} run={run} />
       </td>
       <td className="memo">{row.memo}</td>
       <td className={`amount ${sign}`}>{yen(row.amount)}</td>
@@ -123,8 +125,9 @@ export function TransactionsView() {
   const { repo } = useServices();
   const { revision } = useRevision();
   const { busy, result, run } = useAction();
-  const [month, setMonth] = useState<string>("");
-  const [categoryId, setCategoryId] = useState<number | "none" | null>(null);
+  const target = useLedgerTarget();
+  const [month, setMonth] = useState<string>(target?.month ?? "");
+  const [categoryId, setCategoryId] = useState<number | "none" | null>(target?.categoryId ?? null);
   const [keyword, setKeyword] = useState("");
   const [linked, setLinked] = useState(false);
   const [page, setPage] = useState(0);
@@ -144,6 +147,7 @@ export function TransactionsView() {
     async () => ({
       months: await repo.listMonths(),
       categories: await repo.listCategories(),
+      frequent: await repo.listFrequentCategories(),
     }),
     [revision],
   );
@@ -228,7 +232,7 @@ export function TransactionsView() {
       </div>
       <p className="hint">
         左の欄で取引を選ぶと、照合（明細と請求の重なり）・重複・振替として結びつけられます。1
-        件だけ選ぶと相手の候補も探します。日付は押すと直せます。元の記録は変わりません。
+        件だけ選ぶと相手の候補も探します。日付・お店・品目は押すと直せます。元の記録は変わりません。
       </p>
       <TransferRules run={run} />
       <ExclusionRules categories={categories} run={run} />
@@ -262,6 +266,7 @@ export function TransactionsView() {
                 key={r.id}
                 row={r}
                 categories={categories}
+                frequent={meta.data?.frequent ?? []}
                 style={style}
                 run={run}
                 picked={selected.some((x) => x.id === r.id)}

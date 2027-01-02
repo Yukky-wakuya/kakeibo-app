@@ -83,6 +83,8 @@ export interface ImportRepository {
     entries: readonly NormalizedEntry[];
     errorCount: number;
   }): Promise<Omit<ImportSummary, "errors">>;
+  /** contentKeys のうち、取り込み済みのもの */
+  findImportedKeys(sourceKind: string, contentKeys: readonly string[]): Promise<string[]>;
   /** 新しい明細が入った最後の取り込みの日時（ISO 形式）。手入力は数えない */
   lastImportAt(): Promise<string | null>;
   listImportDefinitions(): Promise<StoredDefinition[]>;
@@ -120,6 +122,8 @@ export interface AccountRepository {
 /** カテゴリ（色・アイコン・予算を含む） */
 export interface CategoryRepository {
   listCategories(): Promise<Category[]>;
+  /** 取引に付いているカテゴリの id を、件数の多い順に返す */
+  listFrequentCategories(): Promise<number[]>;
   createCategory(input: NewCategory): Promise<number>;
   updateCategory(id: number, update: CategoryUpdate): Promise<void>;
   /** 取引が紐づく場合は moveToId が必須 */

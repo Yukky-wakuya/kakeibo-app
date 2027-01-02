@@ -5,7 +5,7 @@ import { reportDue } from "./flows/report";
 import { syncDue } from "./flows/sync";
 import { errorMessage } from "./format";
 import { RevisionContext } from "./hooks/revision";
-import { NavigateContext, restoreOrder } from "./navigation";
+import { type LedgerTarget, LedgerTargetContext, NavigateContext, restoreOrder } from "./navigation";
 import { createServices, isTestDatabase, type Services, ServicesContext } from "./services";
 import { AccountsView } from "./views/AccountsView";
 import { AiView } from "./views/AiView";
@@ -45,7 +45,9 @@ export function App() {
   const [revision, setRevision] = useState(0);
   const bump = useCallback(() => setRevision((r) => r + 1), []);
   const revisionValue = useMemo(() => ({ revision, bump }), [revision, bump]);
-  const navigate = useCallback((id: string) => {
+  const [target, setTarget] = useState<LedgerTarget | null>(null);
+  const navigate = useCallback((id: string, to?: LedgerTarget) => {
+    setTarget(to ?? null);
     if (PAGES.some((p) => p.id === id)) setPage(id as PageId);
   }, []);
 
@@ -93,7 +95,7 @@ export function App() {
             <Sidebar
               items={order.map((id) => ({ id, label: PAGES.find((p) => p.id === id)?.label ?? id }))}
               current={page}
-              onSelect={setPage}
+              onSelect={navigate}
               onReorder={(next) => {
                 setOrder(next);
                 void services.repo
@@ -103,7 +105,9 @@ export function App() {
             />
             <main className="content">
               <ErrorBoundary key={page}>
-                <Current />
+                <LedgerTargetContext.Provider value={target}>
+                  <Current />
+                </LedgerTargetContext.Provider>
               </ErrorBoundary>
             </main>
           </div>

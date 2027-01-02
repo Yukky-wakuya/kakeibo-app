@@ -4,9 +4,20 @@ import { Feedback } from "../components/Feedback";
 import { monthLabel, yen } from "../format";
 import { useRevision } from "../hooks/revision";
 import { useData } from "../hooks/useData";
+import { useNavigate } from "../navigation";
 import { useServices } from "../services";
 
-function Breakdown({ title, items, total }: { title: string; items: AmountByKey[]; total: number }) {
+function Breakdown({
+  title,
+  items,
+  total,
+  onEdit,
+}: {
+  title: string;
+  items: AmountByKey[];
+  total: number;
+  onEdit: (categoryId: number | "none") => void;
+}) {
   const max = Math.max(1, ...items.map((i) => Math.abs(i.amount)));
   return (
     <div className="card">
@@ -24,6 +35,17 @@ function Breakdown({ title, items, total }: { title: string; items: AmountByKey[
                 </td>
                 <td className="amount">{yen(i.amount)}</td>
                 <td className="ratio">{total > 0 ? `${Math.round((i.amount / total) * 100)}%` : ""}</td>
+                <td>
+                  <button
+                    type="button"
+                    className="link"
+                    title={`「${i.key}」の取引を取引一覧で直す`}
+                    onClick={() => onEdit(i.id ?? "none")}
+                    data-testid="summary-edit"
+                  >
+                    修正
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>
@@ -43,6 +65,8 @@ export function SummaryView() {
   }, [month, months.data]);
   const summary = useData(async () => (month ? repo.monthlySummary(month) : undefined), [month, revision]);
   const s = summary.data;
+  const navigate = useNavigate();
+  const edit = (categoryId: number | "none") => navigate("transactions", { month, categoryId });
 
   return (
     <section>
@@ -77,8 +101,8 @@ export function SummaryView() {
             </div>
           </div>
           <div className="grid">
-            <Breakdown title="カテゴリ別" items={s.expenseByCategory} total={s.expense} />
-            <Breakdown title="内訳別" items={s.expenseBySubcategory} total={s.expense} />
+            <Breakdown title="カテゴリ別" items={s.expenseByCategory} total={s.expense} onEdit={edit} />
+            <Breakdown title="内訳別" items={s.expenseBySubcategory} total={s.expense} onEdit={edit} />
           </div>
         </>
       )}
