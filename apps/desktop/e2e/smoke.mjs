@@ -107,7 +107,7 @@ await page.fill('input[type="search"]', "AI SERVICE");
 await page.waitForFunction(
   () => document.querySelector('[data-testid="tx-count"]')?.textContent?.trim() === "1 件",
 );
-await page.selectOption("table.ledger tbody tr >> nth=0 >> select >> nth=0", { label: "サブスク" });
+await page.selectOption("table.ledger tbody tr >> nth=0 >> select >> nth=0", { label: "🔁 サブスク" });
 await page.click('[data-page="summary"]');
 await page.selectOption('[data-testid="summary-month"]', "2026-11");
 await page.waitForSelector('.card:has-text("カテゴリ別") th:has-text("サブスク")');
@@ -282,6 +282,23 @@ await shot("9b-date");
 await page.click('[data-testid="date-reset"]');
 await page.waitForSelector('.notice:has-text("元の日付（2026-11-05）に戻しました")');
 
+// お店・品目の修正（018）
+await page.click('[data-testid="store-edit"]');
+await page.fill('[data-testid="item-input"]', "電池 単3 4本");
+await page.click('[data-testid="store-save"]');
+await page.waitForSelector('[data-testid="store-edit"]:has-text("電池 単3 4本"):has-text("修正済み")');
+await page.click('[data-testid="store-edit"]');
+await shot("9d-store");
+await page.click('[data-testid="store-reset"]');
+await page.waitForSelector('[data-testid="store-edit"]:has-text("修正済み")', { state: "detached" });
+expect(true, "品目を直せて、取り込んだときの内容に戻せる");
+const options = page.locator("table.ledger tbody tr select").first();
+expect(
+  (await options.locator("optgroup").first().getAttribute("label")) === "よく使う" &&
+    (await options.locator("option").nth(1).textContent())?.match(/^\p{Extended_Pictographic}/u),
+  "カテゴリの選択肢は「よく使う」が先頭で、絵文字が付く",
+);
+
 // 除外ルール（017）
 await page.click('[data-testid="exclusion-rules"] summary');
 await page.selectOption('[data-testid="exclusion-kind"]', "payment");
@@ -413,6 +430,11 @@ expect(
   (await page.locator('[data-testid="sync-rakuten-card"] button:has-text("画面を開いて取得")').count()) === 1,
   "自動取得の画面に楽天銀行・楽天カードが出る",
 );
+for (const id of ["amazon", "rakuten-ichiba"])
+  expect(
+    (await page.locator(`[data-testid="sync-${id}"] input[type=checkbox]`).isChecked()) === false,
+    `${id} の購入履歴は、選ばない限り自動で取得しない（019）`,
+  );
 await page.click('[data-testid="passphrase"] summary');
 expect(
   (await page.getAttribute('[aria-label="合言葉 1"]', "type")) === "text",
@@ -446,7 +468,63 @@ expect(
   budgetText?.includes("¥234 超過") && budgetText.includes("¥1,234 / ¥1,000"),
   `予算 1,000 円に対する超過が出る（${budgetText}）`,
 );
+await page.click('[data-testid="budget-list"] .budget-item');
+await page.waitForSelector('[data-testid="budget-details"]');
 await shot("18-dashboard-budget");
+await page.click('[data-testid="budget-edit-transactions"]');
+await page.waitForSelector('table.ledger tr:has-text("e2eテスト店")');
+expect(
+  (await page.inputValue('[data-testid="filter-month"]')) === thisMonth &&
+    (await page.textContent('[data-testid="tx-count"]'))?.trim() === "1 件",
+  "予算のカテゴリを押すと内訳が開き、その月・カテゴリの取引一覧へ移れる",
+);
+await page.click('[data-page="summary"]');
+await page.selectOption('[data-testid="summary-month"]', "2026-10");
+await page.locator('[data-testid="summary-edit"]').first().click();
+await page.waitForSelector("table.ledger tbody tr");
+expect(
+  (await page.inputValue('[data-testid="filter-month"]')) === "2026-10",
+  "月次集計の「修正」から取引一覧へ移れる",
+);
+
+// ダッシュボードの配置（018）
+await page.click('[data-page="dashboard"]');
+const panel = (id) => page.locator(`[data-panel="${id}"]`);
+await panel("budget").waitFor();
+const dragBy = async (locator, dx, dy) => {
+  await locator.scrollIntoViewIfNeeded();
+  const b = await locator.boundingBox();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width / 2 + dx, b.y + b.height / 2 + dy, { steps: 10 });
+  await page.mouse.up();
+};
+const pieBox = await panel("pie").boundingBox();
+await dragBy(panel("budget").locator(".panel-grip"), -pieBox.width, 0);
+const [b1, p1] = [await panel("budget").boundingBox(), await panel("pie").boundingBox()];
+expect(b1.x < pieBox.x + 5 && p1.y > b1.y, "パネルをドラッグすると動き、重なるパネルがよける");
+await page.selectOption('[data-testid="dashboard-month"]', "2026-10");
+await page.waitForSelector(".pie-legend");
+await dragBy(panel("pie").locator(".panel-resize"), -350, 0);
+await page.waitForSelector(".pie-legend", { state: "detached" });
+await shot("18b-dashboard-small");
+expect(true, "小さくすると円だけになる");
+await panel("pie").locator(".panel-resize").focus();
+for (let i = 0; i < 9; i++) await page.keyboard.press("ArrowRight");
+for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowDown");
+await page.waitForSelector('[data-testid="pie-details"]');
+await shot("18c-dashboard-large");
+expect(true, "大きくすると金額の大きい内訳も出る（矢印キーでも変えられる）");
+const placed = await panel("budget").getAttribute("style");
+await page.reload();
+await panel("budget").waitFor();
+expect((await panel("budget").getAttribute("style")) === placed, "配置は開き直しても残る");
+await page.click('[data-testid="layout-reset"]');
+await page.waitForFunction(
+  (old) => document.querySelector('[data-panel="budget"]')?.getAttribute("style") !== old,
+  placed,
+);
+expect(true, "配置を最初に戻せる");
 
 // 左の一覧の並べ替え（011）
 const navOrder = () => page.locator("[data-page]").evaluateAll((els) => els.map((e) => e.dataset.page));
@@ -480,12 +558,19 @@ await page.fill("#slack-url", "https://example.com/services/T0/B0/x");
 await page.press("#slack-url", "Enter");
 await page.waitForSelector('[data-testid="report-message"]:has-text("hooks.slack.com")');
 expect(true, "Slack の Webhook 以外の URL は登録できない");
+const owners = page.locator('[data-testid="report-owners"]');
+await owners.locator("summary").click();
+await owners.getByLabel("日用雑貨の割り振り").selectOption("二人共通");
+await owners.locator('tr:has-text("日用雑貨") select').evaluate((e) => e.value === "二人共通");
+await page.waitForTimeout(500);
 await page.click('[data-testid="report-this-week"]');
 await page.waitForSelector('[data-testid="report-draft"]');
 const draftText = await page.textContent('[data-testid="report-draft"]');
 expect(
-  draftText?.includes("支出 ¥1,234") && draftText.includes("¥234 超過") && draftText.includes("e2eテスト店"),
-  "今週のレポートに支出・予算の超過・大きな支出が出る",
+  draftText?.includes("二人共通 ¥1,234") &&
+    draftText.includes("¥234 超過") &&
+    !draftText.includes("e2eテスト店"),
+  "今週のレポートに割り振りと予算オーバーが出て、お店は出ない（020）",
 );
 await shot("20-report");
 

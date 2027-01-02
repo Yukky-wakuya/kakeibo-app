@@ -31,6 +31,14 @@ export function categoryStore(db: SqlDriver): CategoryRepository {
     }));
   }
 
+  async function listFrequentCategories(): Promise<number[]> {
+    const rows = await db.select<{ id: number }>(
+      `SELECT category_id AS id FROM transactions WHERE category_id IS NOT NULL
+       GROUP BY category_id ORDER BY COUNT(*) DESC, category_id`,
+    );
+    return rows.map((r) => r.id);
+  }
+
   async function createCategory(input: NewCategory): Promise<number> {
     const name = input.name.trim();
     if (!name) throw new Error("カテゴリ名を入力してください");
@@ -141,5 +149,5 @@ export function categoryStore(db: SqlDriver): CategoryRepository {
     await db.execute(`DELETE FROM categories WHERE id = ?`, [id]);
   }
 
-  return { listCategories, createCategory, updateCategory, deleteCategory };
+  return { listCategories, listFrequentCategories, createCategory, updateCategory, deleteCategory };
 }

@@ -33,6 +33,8 @@ export interface NormalizedEntry {
   currency: string;
   originalAmount: number;
   includeInTotals: boolean;
+  /** お店ではなく品目で分類する（1 つのお店でいろいろなものを買う通販） */
+  classifyByItem?: boolean;
 }
 
 export interface ImportError {
@@ -125,8 +127,13 @@ export interface LedgerRow {
   item: string;
   memo: string;
   store: string;
+  /** 利用者が直した取引の、取り込んだときの品目・お店。直していなければ null */
+  originalItem: string | null;
+  originalStore: string | null;
   includeInTotals: boolean;
   sourceKind: string;
+  /** お店ではなく品目で分類する取引 */
+  classifyByItem: boolean;
   /** 取込元の表示名 */
   sourceLabel: string;
   /** 属している組（重なり・重複・振替） */
@@ -148,6 +155,8 @@ export interface TransactionFilter {
   keyword?: string;
   /** true なら組（照合・重複・振替）に入っている取引だけ */
   linked?: boolean;
+  /** この取り込みで入った取引だけ */
+  batchId?: number;
   /** この組の取引だけ */
   linkId?: number;
   /** 既定は新しい日付順。組の候補を探すときは取り込み順を使う */
@@ -177,8 +186,10 @@ export interface MonthlySummary extends PeriodSummary {
 export interface TransactionPatch {
   categoryId?: number | null;
   includeInTotals?: boolean;
-  /** YYYY-MM-DD。取り込んだときの日付は originalDate に残る */
+  /** 日付（YYYY-MM-DD）・お店・品目を直す。取り込んだときの値は original… に残る */
   date?: string;
+  store?: string;
+  item?: string;
   memo?: string;
 }
 
@@ -284,6 +295,8 @@ export interface UnclassifiedStore {
   storeKey: string;
   store: string;
   kind: ClassifiableKind;
+  /** store がお店ではなく、買った商品の名前 */
+  isItem: boolean;
 }
 
 /** 分類先として AI に見せるカテゴリ */
@@ -319,10 +332,10 @@ export interface WeeklyFacts extends Period {
   /** 7 日前の同じ長さの期間 */
   previousIncome: number;
   previousExpense: number;
-  categories: { name: string; amount: number; previous: number }[];
-  /** 期間の最終日を含む月の、最終日までの使用状況 */
-  budgets: BudgetStatus[];
-  largest: { date: string; store: string; amount: number }[];
+  /** 支出の割り振り（二人共通・個人・割り振りなし）。合計は expense */
+  owners: { name: string; amount: number; previous: number }[];
+  /** 期間の最終日を含む月の、最終日までに予算を超えたカテゴリ。予算を 1 つも決めていなければ null */
+  overBudget: BudgetStatus[] | null;
 }
 
 /** 通知先に送る文章 */

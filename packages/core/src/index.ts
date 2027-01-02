@@ -8,7 +8,7 @@ export {
 } from "./classify";
 export { addDays, dayNumber, isDate, monthPeriod, previousWeek, toDate, weekOf } from "./dates";
 export { assignOccurrences, computeContentKey } from "./identity";
-export { importFile, UnsupportedFormatError } from "./importService";
+export { finishImport, importFile, UnsupportedFormatError } from "./importService";
 export {
   type LinkChoice,
   likelyCharge,
@@ -25,6 +25,8 @@ export {
 export type * from "./model";
 export { categoryKindOf, isCounted } from "./model";
 export { parseYen, yen } from "./money";
+export { linkOrders, type OrderSource } from "./orderLinks";
+export { type OwnerSettings, ownerLabels, ownerResolver, SHARED, UNASSIGNED } from "./owners";
 export {
   findDuplicatePairs,
   findTransferPairs,

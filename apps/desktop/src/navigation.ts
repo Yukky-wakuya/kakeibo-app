@@ -1,9 +1,20 @@
 import { createContext, useContext } from "react";
 
-/** 画面の切り替え（ページの id を渡す） */
-export const NavigateContext = createContext<(page: string) => void>(() => {});
+/** 取引一覧を開くときの絞り込み */
+export interface LedgerTarget {
+  /** YYYY-MM */
+  month: string;
+  /** "none" は未分類 */
+  categoryId: number | "none";
+}
 
+/** 画面の切り替え（ページの id を渡す）。取引一覧は絞り込みを指定して開ける */
+export const NavigateContext = createContext<(page: string, target?: LedgerTarget) => void>(() => {});
 export const useNavigate = () => useContext(NavigateContext);
+
+/** ほかの画面から指定された絞り込み。左の一覧から開いたときは null */
+export const LedgerTargetContext = createContext<LedgerTarget | null>(null);
+export const useLedgerTarget = () => useContext(LedgerTargetContext);
 
 /** 保存した並び（JSON の配列）を復元する。なくなった画面は捨て、増えた画面は最後に足す */
 export function restoreOrder<T extends string>(saved: string | null, ids: readonly T[]): T[] {

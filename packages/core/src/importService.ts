@@ -8,6 +8,17 @@ export class UnsupportedFormatError extends Error {
   }
 }
 
+/** 取り込んだ明細のカテゴリを補い、振替ルールを適用する。付けたカテゴリの数を返す */
+export async function finishImport(
+  repo: LedgerRepository,
+  { batchId, newCount }: Pick<ImportSummary, "batchId" | "newCount">,
+) {
+  if (newCount === 0) return 0;
+  const categorized = (await repo.applyCategoryRules()) + (await repo.fillCategoriesFromHistory(batchId));
+  await repo.applyTransferRules();
+  return categorized;
+}
+
 /** ファイルを適切な Importer で解析して帳簿に取り込み、カテゴリを補って振替ルールを適用する。 */
 export async function importFile(
   importers: readonly Importer[],
@@ -25,10 +36,6 @@ export async function importFile(
     entries,
     errorCount: errors.length,
   });
-  const categorized =
-    summary.newCount > 0
-      ? (await repo.applyCategoryRules()) + (await repo.fillCategoriesFromHistory(summary.batchId))
-      : 0;
-  if (summary.newCount > 0) await repo.applyTransferRules();
+  const categorized = await finishImport(repo, summary);
   return { ...summary, errors, sourceLabel: importer.sourceLabel, categorized };
 }

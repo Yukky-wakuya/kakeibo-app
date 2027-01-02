@@ -20,7 +20,10 @@ const row = (id: number, amount: number, more: Partial<LedgerRow> = {}): LedgerR
   sourceLabel: "A",
   link: null,
   exclusionRuleId: null,
+  classifyByItem: false,
   originalDate: null,
+  originalItem: null,
+  originalStore: null,
   ...more,
 });
 const income = (id: number, amount: number, toAccount = "銀行") =>

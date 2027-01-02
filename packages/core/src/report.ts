@@ -1,8 +1,8 @@
 import { budgetStatus } from "./budget";
-import { isPersonalTransfer } from "./classify";
 import { addDays, previousWeek } from "./dates";
 import { isCounted, type Period, type Report, type WeeklyFacts } from "./model";
 import { yen } from "./money";
+import { type OwnerSettings, ownerLabels, ownerResolver, UNASSIGNED } from "./owners";
 import type { LedgerRepository } from "./ports";
 
 /** 自動で送るべき週。今週に入ってから記録が更新され、前の週をまだ送っていなければ前の週を返す */
@@ -18,36 +18,31 @@ export function dueWeek(input: {
   return input.reportedWeek !== null && input.reportedWeek >= week.from ? null : week;
 }
 
-const LARGEST = 5;
-
-export async function weeklyFacts(repo: LedgerRepository, period: Period): Promise<WeeklyFacts> {
+export async function weeklyFacts(
+  repo: LedgerRepository,
+  period: Period,
+  settings: OwnerSettings,
+): Promise<WeeklyFacts> {
   const now = await repo.periodSummary(period.from, period.to);
   const before = await repo.periodSummary(addDays(period.from, -7), addDays(period.to, -7));
   const month = await repo.periodSummary(`${period.to.slice(0, 7)}-01`, period.to);
   const rows = (await repo.listTransactions({ from: period.from, to: period.to })).filter(isCounted);
-  const payments = rows.filter((r) => r.kind === "payment");
-  const previous = new Map(before.expenseByCategory.map((c) => [c.id, c.amount]));
+  const categories = await repo.listCategories();
+  const ownerOf = ownerResolver(categories, settings);
+  const total = (summary: typeof now, owner: string) =>
+    summary.expenseBySubcategory.reduce((sum, c) => sum + (ownerOf(c.id) === owner ? c.amount : 0), 0);
+  const budgets = budgetStatus(categories, month.expenseByCategory);
   return {
     ...period,
-    count: payments.length + rows.filter((r) => r.kind === "income").length,
+    count: rows.filter((r) => r.kind === "payment" || r.kind === "income").length,
     income: now.income,
     expense: now.expense,
     previousIncome: before.income,
     previousExpense: before.expense,
-    categories: now.expenseByCategory.map((c) => ({
-      name: c.key,
-      amount: c.amount,
-      previous: previous.get(c.id) ?? 0,
-    })),
-    budgets: budgetStatus(await repo.listCategories(), month.expenseByCategory),
-    largest: payments
-      .filter((r) => r.amount > 0)
-      .sort((a, b) => b.amount - a.amount)
-      .slice(0, LARGEST)
-      .map((r) => {
-        const store = r.store || r.item || "（お店の記録なし）";
-        return { date: r.date, store: isPersonalTransfer(store) ? "振込" : store, amount: r.amount };
-      }),
+    owners: ownerLabels(settings)
+      .map((name) => ({ name, amount: total(now, name), previous: total(before, name) }))
+      .filter((o) => o.name !== UNASSIGNED || o.amount !== 0 || o.previous !== 0),
+    overBudget: budgets.length === 0 ? null : budgets.filter((b) => b.rest < 0),
   };
 }
 
@@ -59,28 +54,30 @@ const difference = (now: number, before: number) =>
 
 /** 数字はすべてここで書く。comment は AI のコメント（なければ省く） */
 export function weeklyReport(f: WeeklyFacts, comment: string | null): Report {
-  const section = (title: string, lines: string[]) =>
-    lines.length === 0 ? [] : [[title, ...lines.map((l) => `・${l}`)].join("\n")];
+  const list = (title: string, lines: string[]) => [title, ...lines.map((l) => `・${l}`)].join("\n");
+  const until = `${day(f.to)} まで`;
+  const month = `${Number(f.to.slice(5, 7))}月`;
   return {
     title: `Oiko 週間レポート ${day(f.from)}〜${day(f.to)}`,
     body: [
       `支出 ${yen(f.expense)}（${difference(f.expense, f.previousExpense)}）\n収入 ${yen(f.income)}（${difference(f.income, f.previousIncome)}）`,
+      list(
+        "支出の割り振り",
+        f.owners.map((o) => `${o.name} ${yen(o.amount)}（前の週 ${yen(o.previous)}）`),
+      ),
+      ...(f.overBudget === null
+        ? []
+        : f.overBudget.length === 0
+          ? [`${month}の予算オーバーはありません（${until}）`]
+          : [
+              list(
+                `⚠ ${month}の予算オーバー（${until}）`,
+                f.overBudget.map(
+                  (b) => `${b.name} ${yen(-b.rest)} 超過（${yen(b.spent)} / 予算 ${yen(b.budget)}）`,
+                ),
+              ),
+            ]),
       ...(comment ? [comment] : []),
-      ...section(
-        "カテゴリ別の支出",
-        f.categories.map((c) => `${c.name} ${yen(c.amount)}（前の週 ${yen(c.previous)}）`),
-      ),
-      ...section(
-        `${Number(f.to.slice(5, 7))}月の予算（${day(f.to)} まで）`,
-        f.budgets.map(
-          (b) =>
-            `${b.name} ${yen(b.spent)} / ${yen(b.budget)}（${b.rest < 0 ? `⚠ ${yen(-b.rest)} 超過` : `残り ${yen(b.rest)}`}）`,
-        ),
-      ),
-      ...section(
-        "大きな支出",
-        f.largest.map((l) => `${day(l.date)} ${l.store} ${yen(l.amount)}`),
-      ),
     ].join("\n\n"),
   };
 }

@@ -24,7 +24,7 @@ export interface ClassifyResult {
   asked: number;
   /** AI が分類できたお店の数 */
   decided: number;
-  /** 個人名を含みうるため送らなかったお店の数 */
+  /** 個人名を含みうる、または商品名を送らない設定のため、送らなかったお店・商品の数 */
   withheld: number;
 }
 
@@ -35,13 +35,15 @@ const BATCH = 100;
 export async function classifyUnknown(
   repo: LedgerRepository,
   classifier: CategoryClassifier | null,
+  /** 通販で買った商品の名前を AI に送ってよいか */
+  { items = false }: { items?: boolean } = {},
 ): Promise<ClassifyResult> {
   let categorized = (await repo.applyCategoryRules()) + (await repo.fillCategoriesFromHistory());
   const result = { asked: 0, decided: 0, withheld: 0 };
   if (!classifier) return { ...result, categorized };
 
   const unknown = await repo.listUnclassifiedStores();
-  const targets = unknown.filter((s) => !isPersonalTransfer(s.store));
+  const targets = unknown.filter((s) => (s.isItem ? items : !isPersonalTransfer(s.store)));
   result.withheld = unknown.length - targets.length;
   if (targets.length === 0) return { ...result, categorized };
 

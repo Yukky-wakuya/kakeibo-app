@@ -172,4 +172,15 @@ export const MIGRATIONS: readonly string[] = [
     PRIMARY KEY (rule_id, store)
   );
   `,
+  // 018: 直した取引の元のお店・品目（NULL = 直していない）
+  `
+  ALTER TABLE transactions ADD COLUMN original_store TEXT;
+  ALTER TABLE transactions ADD COLUMN original_item TEXT;
+  `,
+  // 019: 通販の明細は品目で分類する。class_text が分類に使う名前（お店か品目）
+  `
+  ALTER TABLE transactions ADD COLUMN by_item INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE transactions ADD COLUMN class_text TEXT
+    GENERATED ALWAYS AS (CASE WHEN by_item = 1 AND item <> '' THEN item ELSE store END) VIRTUAL;
+  `,
 ];

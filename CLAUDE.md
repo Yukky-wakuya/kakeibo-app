@@ -25,6 +25,7 @@ packages/adapter-mapped-csv 定義（JSON）で銀行・カードの CSV を読�
 packages/adapter-claude    CategoryClassifier・ReportWriter の Claude 実装（契約の枠 = Claude Code 経由、または API = 公式 SDK）
 packages/adapter-slack     Notifier の Slack 実装（Incoming Webhook）
 packages/adapter-rakuten-web 楽天のサイトの自動操作で「次に何をするか」を決める純粋関数（Pilot）
+packages/adapter-shop-web  Amazon・楽天市場の購入履歴のたどり方（OrderPilot）と、注文 → 正規化明細
 packages/storage-sqlite    LedgerRepository の SQLite 実装（SqlDriver 経由）。分野ごとに 1 ファイル（下記）
 apps/desktop               Tauri 2 + React。アダプターの組み立ては src/services.ts のみ
 ```
@@ -60,7 +61,7 @@ styles/      CSS。index.css の順に読み込む
   `none`）を追加。探索は `packages/core/src/pairing.ts`。片側だけの振替は 1 件の組で、手で作るか、
   振替ルール（取引一覧の `TransferRules`）が取り込みのたびに作る（`link_sources`）。
 - **書き出し・Zaim API（005）は 008 で削除した**。`sync_links` テーブルは残るが使わない。Rust 側は SQL・自動起動・二重起動の防止
-  （リリース版だけ）のプラグイン登録、資格情報ストア（`secrets.rs`）、Slack への送信（`slack.rs`）、Claude Code の呼び出し（`claude_code.rs`）、楽天を開く専用の窓（`sync/`）
+  （リリース版だけ）のプラグイン登録、資格情報ストア（`secrets.rs`）、Slack への送信（`slack.rs`）、Claude Code の呼び出し（`claude_code.rs`）、楽天・Amazon を開く専用の窓（`sync/`）
   だけを受け持つ。
 - **ダッシュボード（007）**: 起動時の画面。手入力は core の `addManualTransaction` が取込元 `manual` の生明細として
   `importEntries` に渡す（`raw_entries` の不変性を保つ）。口座の残高は `account_balances` の基準 + 基準日より後の取引
@@ -83,7 +84,9 @@ styles/      CSS。index.css の順に読み込む
 - **予算・並び（011）**: 予算は支出の大カテゴリの `categories.budget`（毎月同じ額）。使用状況は core の `budgetStatus`。
   左の一覧の並びは `settings` の `nav.order`。画面を足すときは `App.tsx` の `PAGES` に加えるだけでよい。ドラッグは
   ポインターイベントで作る（WebView2 では Tauri のファイルドロップが HTML5 のドラッグを横取りする）。
-- **週間レポート（012）**: 判定・集計・本文は `packages/core/src/report.ts`、送信の記録は `apps/desktop/src/report.ts`。
+- **週間レポート（012）**: 判定・集計・本文は `packages/core/src/report.ts`、送信の記録は `apps/desktop/src/flows/report.ts`。
+  本文は合計・支出の割り振り・予算オーバー・AI のコメントだけ（020）。割り振りはカテゴリごとに `owners.ts` の `ownerResolver` で決める
+  （設定 `report.owners`）。
   数字はコードが書き、AI はコメントだけを書く。Slack への POST は Rust（`slack.rs`）が行い、Webhook の URL は画面側へ渡さない。
   通知先を増やすときは `Notifier` を実装したパッケージを足す。
 
@@ -96,6 +99,13 @@ styles/      CSS。index.css の順に読み込む
 - **日付の修正・除外ルール（017）**: 日付は `updateTransaction` の `date` で直し、元の日付は `original_date` に残る。同一判定は
   `raw_entries` で行うので重複しない。除外ルールは集計のたびに SQL（`exclusions.ts` の `EXCLUSION_RULE_ID`）で判定し、
   お店の表記ゆれだけは取り込みのたびに `exclusion_rule_stores` へ展開しておく。
+- **ダッシュボードの配置・取引一覧の編集（018）**: 配置の計算は `panelLayout.ts`（純粋関数）、操作は `components/PanelGrid.tsx`。
+  パネルは受け取った大きさで情報の量を変える。ほかの画面から取引一覧へ絞り込んで移るには `useLedgerTarget`（`navigation.ts`）を使う。
+  お店・品目も日付と同じく、元の値を `original_store` / `original_item` に残す。
+- **通販の購入履歴（019）**: ページの読み取りは `src-tauri/src/sync/orders-*.js`（読むだけ。押さない）、進め方は `OrderPilot`。
+  ログインは利用者だけが行い、ログイン情報は預からない。請求との結びつけは core の `linkOrders` で、相手が 1 つに決まるときだけ。
+  通販の明細は `classifyByItem` により品目で分類する（SQL では `store` でなく `class_text` を使う）。商品名は設定 `ai.items` が
+  オンのときだけ AI に送る。窓ごとに開けるサイトは `sync/mod.rs` の `domains` で決める。
 
 ## 規約
 

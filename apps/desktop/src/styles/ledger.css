@@ -42,7 +42,32 @@ table.ledger {
   max-width: 280px;
 }
 
+.cell-button {
+  width: 100%;
+  padding: 2px 4px;
+  border-color: transparent;
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+
+.cell-button:hover,
+.cell-button:focus-visible {
+  border-color: var(--line);
+}
+
+.cell-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.cell-form input {
+  width: 100%;
+}
+
 .ledger .store .sub {
+  display: block;
   color: var(--muted);
   font-size: 12px;
   overflow: hidden;

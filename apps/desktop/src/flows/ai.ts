@@ -16,6 +16,8 @@ export type AiProvider = "plan" | "api";
 export const AI_PROVIDER = "ai.provider";
 export const AI_MODEL = "ai.model";
 export const AI_AUTO = "ai.auto";
+/** 通販で買った商品の名前を AI に送る */
+export const AI_ITEMS = "ai.items";
 
 export async function aiSettings(repo: LedgerRepository) {
   const saved = await repo.getSetting(AI_MODEL);
@@ -24,6 +26,7 @@ export async function aiSettings(repo: LedgerRepository) {
     provider,
     model: CLAUDE_MODELS.find((m) => m.id === saved)?.id ?? DEFAULT_MODEL,
     auto: (await repo.getSetting(AI_AUTO)) !== "off",
+    items: (await repo.getSetting(AI_ITEMS)) === "on",
   };
 }
 

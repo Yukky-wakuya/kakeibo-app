@@ -32,7 +32,16 @@ function arc(a0: number, a1: number, R: number, r: number): string {
  * カテゴリ別の支出のドーナツ。扇の間に面の色で 2px の隙間を入れ、凡例（アイコン・名前・金額・割合）を横に並べる。
  * 扇にカーソルかフォーカスで詳細を出し、「表で見る」で同じ値を表にする。
  */
-export function PieChart({ items, title }: { items: PieItem[]; title: string }) {
+export function PieChart({
+  items,
+  title,
+  legend = true,
+}: {
+  items: PieItem[];
+  title: string;
+  /** 凡例と表の切り替えを出すか（狭い場所では円だけにする） */
+  legend?: boolean;
+}) {
   const [hover, setHover] = useState<string | null>(null);
   const [table, setTable] = useState(false);
   const slices = items.filter((i) => i.value > 0);
@@ -48,13 +57,15 @@ export function PieChart({ items, title }: { items: PieItem[]; title: string }) 
 
   return (
     <div className="chart pie" data-testid="pie-chart">
-      <div className="chart-head">
-        <span />
-        <button type="button" className="link" onClick={() => setTable(!table)}>
-          {table ? "グラフで見る" : "表で見る"}
-        </button>
-      </div>
-      {table ? (
+      {legend && (
+        <div className="chart-head">
+          <span />
+          <button type="button" className="link" onClick={() => setTable(!table)}>
+            {table ? "グラフで見る" : "表で見る"}
+          </button>
+        </div>
+      )}
+      {table && legend ? (
         <table className="breakdown chart-table" data-testid="pie-table">
           <tbody>
             {items.map((i) => (
@@ -107,22 +118,24 @@ export function PieChart({ items, title }: { items: PieItem[]; title: string }) 
               )}
             </div>
           </div>
-          <ul className="pie-legend">
-            {items.map((i) => (
-              <li
-                key={i.key}
-                className={hover === i.key ? "active" : ""}
-                onPointerEnter={() => setHover(i.key)}
-                onPointerLeave={() => setHover(null)}
-              >
-                <i style={{ background: i.color }} />
-                <span className="cat-icon">{i.icon ?? ""}</span>
-                <span className="grow">{i.label}</span>
-                <strong>{yen(i.value)}</strong>
-                <span className="ratio">{percent(i.value, sum)}</span>
-              </li>
-            ))}
-          </ul>
+          {legend && (
+            <ul className="pie-legend">
+              {items.map((i) => (
+                <li
+                  key={i.key}
+                  className={hover === i.key ? "active" : ""}
+                  onPointerEnter={() => setHover(i.key)}
+                  onPointerLeave={() => setHover(null)}
+                >
+                  <i style={{ background: i.color }} />
+                  <span className="cat-icon">{i.icon ?? ""}</span>
+                  <span className="grow">{i.label}</span>
+                  <strong>{yen(i.value)}</strong>
+                  <span className="ratio">{percent(i.value, sum)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
     </div>

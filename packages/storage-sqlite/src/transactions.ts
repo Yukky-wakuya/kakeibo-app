@@ -12,7 +12,7 @@ import {
   type TransactionRepository,
 } from "@oiko/core";
 import type { SqlDriver, SqlValue } from "./driver";
-import { EXCLUSION_RULE_ID } from "./exclusions";
+import { EXCLUSION_RULE_ID, refreshExclusionStores } from "./exclusions";
 import { bool, count } from "./sql";
 
 interface TxRow {
@@ -29,7 +29,10 @@ interface TxRow {
   item: string;
   memo: string;
   store: string;
+  original_item: string | null;
+  original_store: string | null;
   include_in_totals: number;
+  by_item: number;
   source_kind: string;
   source_label: string;
   link_id: number | null;
@@ -43,7 +46,7 @@ const TX_SELECT = `
   SELECT t.id, t.kind, t.date, t.original_date, t.amount,
          fa.name AS from_account, ta.name AS to_account,
          t.category_id, c.name AS category_name, pc.name AS parent_name,
-         t.item, t.memo, t.store, t.include_in_totals,
+         t.item, t.memo, t.store, t.original_item, t.original_store, t.include_in_totals, t.by_item,
          s.kind AS source_kind, s.label AS source_label,
          l.id AS link_id, l.kind AS link_kind, lm.role AS link_role, l.counted_role AS link_counted_role,
          ${EXCLUSION_RULE_ID} AS exclusion_rule_id
@@ -79,7 +82,10 @@ function toLedgerRow(r: TxRow): LedgerRow {
     item: r.item,
     memo: r.memo,
     store: r.store,
+    originalItem: r.original_item,
+    originalStore: r.original_store,
     includeInTotals: r.include_in_totals === 1,
+    classifyByItem: r.by_item === 1,
     sourceKind: r.source_kind,
     sourceLabel: r.source_label,
     link:
@@ -124,6 +130,10 @@ function buildWhere(f: TransactionFilter): { sql: string; params: SqlValue[] } {
     params.push(like, like, like, like, like, like, like);
   }
   if (f.linked) where.push("t.id IN (SELECT transaction_id FROM link_members)");
+  if (f.batchId !== undefined) {
+    where.push("t.raw_entry_id IN (SELECT id FROM raw_entries WHERE batch_id = ?)");
+    params.push(f.batchId);
+  }
   if (f.linkId !== undefined) {
     where.push("t.id IN (SELECT transaction_id FROM link_members WHERE link_id = ?)");
     params.push(f.linkId);
@@ -171,14 +181,18 @@ export function transactionStore(db: SqlDriver): TransactionRepository {
       sets.push("memo = ?");
       params.push(patch.memo);
     }
-    if (patch.date !== undefined) {
-      if (!isDate(patch.date)) throw new Error(`日付「${patch.date}」を解釈できません`);
-      // 右辺は更新前の値。取り込んだときの日付に戻したら、直していないことにする
-      sets.push("original_date = NULLIF(COALESCE(original_date, date), ?)", "date = ?");
-      params.push(patch.date, patch.date);
+    if (patch.date !== undefined && !isDate(patch.date))
+      throw new Error(`日付「${patch.date}」を解釈できません`);
+    for (const column of ["date", "store", "item"] as const) {
+      const value = patch[column];
+      if (value === undefined) continue;
+      // 右辺は更新前の値。取り込んだときの値に戻したら、直していないことにする
+      sets.push(`original_${column} = NULLIF(COALESCE(original_${column}, ${column}), ?)`, `${column} = ?`);
+      params.push(value, value);
     }
     if (sets.length === 0) return;
     await db.execute(`UPDATE transactions SET ${sets.join(", ")} WHERE id = ?`, [...params, id]);
+    if (patch.store !== undefined) await refreshExclusionStores(db);
   }
 
   async function listMonths(): Promise<string[]> {
