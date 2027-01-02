@@ -142,6 +142,10 @@ export interface TransactionFilter {
   /** 大カテゴリなら内訳も含む。"none" は未分類の支出・収入 */
   categoryId?: number | "none";
   keyword?: string;
+  /** true なら組（照合・重複・振替）に入っている取引だけ */
+  linked?: boolean;
+  /** この組の取引だけ */
+  linkId?: number;
   /** 既定は新しい日付順。組の候補を探すときは取り込み順を使う */
   sort?: "date-desc" | "import-order";
   limit?: number;
@@ -200,7 +204,6 @@ export interface Link {
   kind: LinkKind;
   /** この役割の取引だけ集計に入る。"none" なら全員外れる */
   countedRole: string;
-  ruleId: number | null;
   createdAt: string;
   members: LinkMember[];
 }
@@ -208,22 +211,8 @@ export interface Link {
 export interface NewLink {
   kind: LinkKind;
   countedRole: string;
-  ruleId?: number | null;
   members: LinkMember[];
 }
-
-export interface ReconcileRule {
-  id: number;
-  name: string;
-  detailAccountId: number;
-  chargeAccountId: number;
-  /** 請求のお店に含まれる文字（空なら請求側口座の支出すべて） */
-  chargeStorePattern: string;
-  windowDays: number;
-  prefer: OverlapRole;
-}
-
-export type NewReconcileRule = Omit<ReconcileRule, "id">;
 
 // ---------- 取込形式（003） ----------
 

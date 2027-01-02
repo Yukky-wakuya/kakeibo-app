@@ -32,7 +32,7 @@ apps/desktop               Tauri 2 + React。アダプターの組み立ては s
 画面側（`apps/desktop/src`）の置き場所:
 
 ```
-views/       左の一覧から開く画面。1 画面 1 ファイル（大きくなったら views/reconcile のようにフォルダにする）
+views/       左の一覧から開く画面。1 画面 1 ファイル（大きくなったらフォルダにする）
 components/  複数の画面で使う部品、または画面から切り出した部品
 flows/       画面をまたぐ処理（取り込み → 分類、自動取得、週間レポート）
 hooks/       useData（読み込み）・useAction（操作）・revision（変更の通知）
@@ -51,11 +51,14 @@ styles/      CSS。index.css の順に読み込む
 
 ## 機能ごとの要点
 
-- **照合（002）**: 探索は `packages/core/src/reconcile.ts`（純粋関数）。組は `links` / `link_members` に保存し、
+- **照合（002・015）**: 照合・重複・振替は取引一覧で取引を選んで行う（`components/LinkPanel.tsx`）。組の作成は必ず core の
+  `planLink`、相手の候補は `suggestPartners`（`linkService.ts`）。照合ルールは 015 で削除した（テーブルは残るが使わない）。
+  探索は `packages/core/src/reconcile.ts`（純粋関数）。組は `links` / `link_members` に保存し、
   集計からの除外は SQL（`NOT_SUPPRESSED`）で判定する。取引の `include_in_totals` は書き換えない。
   「集計に入るか」は `isCounted(row)` で判定する。
 - **重複・振替（004）**: 同じ組の仕組みに `duplicate`（first / second）と `transfer`（out / in、集計に使う役割は
-  `none`）を追加。探索は `packages/core/src/pairing.ts`。片側だけの振替は振替ルールが作る 1 件の組（`link_sources`）。
+  `none`）を追加。探索は `packages/core/src/pairing.ts`。片側だけの振替は 1 件の組で、手で作るか、
+  振替ルール（取引一覧の `TransferRules`）が取り込みのたびに作る（`link_sources`）。
 - **書き出し・Zaim API（005）は 008 で削除した**。`sync_links` テーブルは残るが使わない。Rust 側は SQL・自動起動・二重起動の防止
   （リリース版だけ）のプラグイン登録、資格情報ストア（`secrets.rs`）、Slack への送信（`slack.rs`）、Claude Code の呼び出し（`claude_code.rs`）、楽天を開く専用の窓（`sync/`）
   だけを受け持つ。
@@ -73,7 +76,8 @@ styles/      CSS。index.css の順に読み込む
   `updateTransaction` ではなく `assignCategory` を使う（ルールを覚えるため）。秘密でない設定は `settings` に置く。
 - **自動取得（010）**: `apps/desktop/src/sync.ts` が専用の窓を動かし、届いた CSV を手動と同じ `importAndClassify` に渡す。
   押してよいボタンは `src-tauri/src/sync/snapshot.js` の規則だけ。パスワードは Rust だけが読み、画面側へ渡さない。
-  パスワードの送信は 1 回の実行で 1 度だけ（口座のロックを防ぐ）。追加の認証を突破する処理は入れない。
+  パスワードの送信は 1 回の実行で 1 度だけ（口座のロックを防ぐ）。楽天銀行の合言葉認証（015）だけは、利用者が登録した答えを
+  画面が出たときに 1 度だけ送る（`sync/passphrase.rs`・`passphrase.js`。答えは画面側へ返さない）。ほかの追加の認証は自動で進めない。
   スクリプトの確認は `node apps/desktop/e2e/sync-scripts.mjs`。サイトの変更で止まったときはまず snapshot.js を直す。
 
 - **予算・並び（011）**: 予算は支出の大カテゴリの `categories.budget`（毎月同じ額）。使用状況は core の `budgetStatus`。

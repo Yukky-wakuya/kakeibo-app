@@ -61,7 +61,8 @@ function greedy(pairs: Scored[]): PairCandidate[] {
   return out.sort((x, y) => x.firstId - y.firstId);
 }
 
-const accountOf = (i: PairItem) => (i.kind === "income" ? i.toAccount : i.fromAccount);
+export const accountOf = (i: Pick<PairItem, "kind" | "fromAccount" | "toAccount">) =>
+  i.kind === "income" ? i.toAccount : i.fromAccount;
 
 /**
  * 取込元が違う、同じ口座・種類・金額の 2 件（日付の差が windowDays 以内）。

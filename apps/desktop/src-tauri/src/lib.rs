@@ -35,9 +35,19 @@ pub fn run() {
             sync::sync_click,
             sync::sync_goto,
             sync::sync_login,
+            sync::passphrase::sync_passphrase,
+            sync::passphrase::passphrase_save,
+            sync::passphrase::passphrase_questions,
             sync::sync_show,
             sync::sync_close,
         ])
+        // 楽天の窓だけが残ると、本体のないまま動き続け、次の起動でも本体が開かない
+        .on_window_event(|window, event| {
+            use tauri::Manager;
+            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+                window.app_handle().exit(0);
+            }
+        })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

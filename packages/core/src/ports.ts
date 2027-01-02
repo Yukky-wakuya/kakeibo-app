@@ -13,12 +13,10 @@ import type {
   LinkKind,
   MonthlySummary,
   NewLink,
-  NewReconcileRule,
   NewTransferRule,
   NormalizedEntry,
   ParseResult,
   PeriodSummary,
-  ReconcileRule,
   Report,
   StoredDefinition,
   TransactionFilter,
@@ -145,13 +143,8 @@ export interface ClassificationRepository {
   assignCategory(transactionId: number, categoryId: number | null): Promise<number>;
 }
 
-/** 照合・重複・振替の組と、そのルール */
+/** 照合・重複・振替の組と、振替ルール */
 export interface LinkRepository {
-  listReconcileRules(): Promise<ReconcileRule[]>;
-  createReconcileRule(rule: NewReconcileRule): Promise<number>;
-  updateReconcileRule(id: number, rule: NewReconcileRule): Promise<void>;
-  /** ルールで作った組は残る */
-  deleteReconcileRule(id: number): Promise<void>;
   listLinks(kind?: LinkKind): Promise<Link[]>;
   /** 既に別の組に属する取引を含む場合は失敗する。transfer 以外は 2 件以上が必要 */
   createLink(link: NewLink): Promise<number>;

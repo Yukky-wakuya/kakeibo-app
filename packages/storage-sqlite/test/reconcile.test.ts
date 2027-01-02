@@ -1,139 +1,83 @@
-import { type LedgerRepository, linkOverlap, type NewReconcileRule, suggestOverlaps } from "@oiko/core";
+import { type LedgerRepository, type LedgerRow, planLink, suggestPartners } from "@oiko/core";
 import { describe, expect, it } from "vitest";
 import { importFixture, newRepo } from "./helpers";
 
 async function setup() {
   const { repo } = await newRepo();
   await importFixture(repo, "overlap.csv");
-  const accounts = new Map((await repo.listAccounts()).map((a) => [a.name, a.id]));
-  const ruleOf = (detail: string, pattern: string): NewReconcileRule => ({
-    name: `${detail} とカード`,
-    detailAccountId: accounts.get(detail) as number,
-    chargeAccountId: accounts.get("たろうのカード") as number,
-    chargeStorePattern: pattern,
-    windowDays: 7,
-    prefer: "detail",
-  });
-  const ruleA = await repo.createReconcileRule(ruleOf("通販サイトA", "通販サイトA"));
-  const ruleB = await repo.createReconcileRule(ruleOf("通販モールB", "通販モールB"));
-  const rules = await repo.listReconcileRules();
-  return {
-    repo,
-    ruleA: rules.find((r) => r.id === ruleA) as NonNullable<(typeof rules)[number]>,
-    ruleB: rules.find((r) => r.id === ruleB) as NonNullable<(typeof rules)[number]>,
-  };
+  const charges = (await repo.listTransactions({ sort: "import-order" })).filter(
+    (r) => r.fromAccount === "たろうのカード" && /通販/.test(r.store),
+  );
+  return { repo, charge: (amount: number) => charges.find((r) => r.amount === amount) as LedgerRow };
 }
 
-async function confirmAll(repo: LedgerRepository, rule: Awaited<ReturnType<typeof setup>>["ruleA"]) {
-  for (const s of await suggestOverlaps(repo, rule)) {
-    await linkOverlap(repo, {
-      chargeIds: [s.charge.id],
-      detailIds: s.details.map((d) => d.id),
-      prefer: rule.prefer,
-      ruleId: rule.id,
-    });
-  }
+/** 請求 1 件を選び、候補の明細と結びつける */
+async function linkSuggested(repo: LedgerRepository, charge: LedgerRow) {
+  const [s] = (await suggestPartners(repo, charge)).filter((x) => x.kind === "overlap");
+  if (!s) throw new Error("候補がありません");
+  return repo.createLink(planLink([charge, ...s.partners], { kind: "overlap", mainId: charge.id }));
 }
 
-const summary = async (repo: LedgerRepository, month: string) => repo.monthlySummary(month);
+const summary = (repo: LedgerRepository, month: string) => repo.monthlySummary(month);
 
-describe("重なりの照合（002）", () => {
-  it("金額の合計が一致する組み合わせを候補として示す", async () => {
-    const { repo, ruleA, ruleB } = await setup();
-    const a = await suggestOverlaps(repo, ruleA);
-    expect(
-      a.map((s) => [s.charge.date, s.charge.amount, s.details.map((d) => d.amount), s.ambiguous]),
-    ).toEqual([
-      ["2026-10-11", 1599, [1599], false],
-      ["2026-10-13", 481, [544, 544, -607], false],
-      ["2026-10-14", 3130, [3158, -28], false],
-      ["2026-11-07", 990, [990], true],
-      ["2026-11-21", 1681, [1200, 481], false],
-    ]);
-    const b = await suggestOverlaps(repo, ruleB);
-    expect(b.map((s) => [s.charge.amount, s.details.map((d) => d.store)])).toEqual([
-      [14500, ["サンプル県サンプル町"]],
-    ]);
+describe("重なりの照合（002・015）", () => {
+  it("請求を 1 件選ぶと、金額の合計が一致する明細を候補として示す", async () => {
+    const { repo, charge } = await setup();
+    const details = async (amount: number) =>
+      (await suggestPartners(repo, charge(amount)))
+        .filter((s) => s.kind === "overlap")
+        .map((s) => [s.partners.map((d) => d.amount), s.ambiguous]);
+    expect(await details(1599)).toEqual([[[1599], false]]);
+    expect(await details(481)).toContainEqual([[544, 544, -607], false]);
+    expect(await details(3130)).toEqual([[[3158, -28], false]]);
+    expect(await details(990)).toEqual([[[990], true]]);
   });
 
-  it("確定した組は候補に出ず、使わない側が集計から外れる", async () => {
-    const { repo, ruleA } = await setup();
-    const octBefore = await summary(repo, "2026-10");
-    const novBefore = await summary(repo, "2026-11");
-    await confirmAll(repo, ruleA);
-    expect(await suggestOverlaps(repo, ruleA)).toEqual([]);
-    // 集計に含めていた請求（10/13 481、11/07 990、11/21 1681）だけが外れる
-    expect((await summary(repo, "2026-10")).expense).toBe(octBefore.expense - 481);
-    expect((await summary(repo, "2026-11")).expense).toBe(novBefore.expense - 990 - 1681);
-    expect(await repo.listLinks("overlap")).toHaveLength(5);
-  });
-
-  it("優先を請求に切り替えると明細が外れ、解除すると元に戻る", async () => {
-    const { repo, ruleA } = await setup();
+  it("結びつけると使わない側が集計から外れ、切り替え・解除ができる", async () => {
+    const { repo, charge } = await setup();
     const before = await summary(repo, "2026-10");
     const beauty = (s: typeof before) => s.expenseByCategory.find((c) => c.key === "美容・衣服")?.amount ?? 0;
-    await confirmAll(repo, ruleA);
-    const link = (await repo.listLinks()).find((l) =>
-      l.members.some((m) => m.role === "charge"),
-    ) as NonNullable<Awaited<ReturnType<typeof repo.listLinks>>[number]>;
+    await linkSuggested(repo, charge(481));
+    expect((await summary(repo, "2026-10")).expense).toBe(before.expense - 481);
     // 10/11 の組: 請求 1599 は利用者が「集計に含めない」にしている
-    await repo.setLinkCountedRole(link.id, "charge");
-    const switched = await summary(repo, "2026-10");
-    expect(beauty(switched)).toBe(beauty(before) - 1599);
-    await repo.deleteLink(link.id);
+    const id = await linkSuggested(repo, charge(1599));
+    await repo.setLinkCountedRole(id, "charge");
+    expect(beauty(await summary(repo, "2026-10"))).toBe(beauty(before) - 1599);
+    await repo.deleteLink(id);
     expect(beauty(await summary(repo, "2026-10"))).toBe(beauty(before));
   });
 
   it("別の組に属する取引は新しい組に入れられない", async () => {
-    const { repo, ruleA } = await setup();
-    const [first] = await suggestOverlaps(repo, ruleA);
-    if (!first) throw new Error("候補がありません");
-    await linkOverlap(repo, {
-      chargeIds: [first.charge.id],
-      detailIds: [first.details[0]?.id as number],
-      prefer: "detail",
-    });
-    const other = (await repo.listTransactions({ keyword: "スーパーみどり" }))[0]?.id as number;
+    const { repo, charge } = await setup();
+    const stale = charge(1599);
+    await linkSuggested(repo, stale);
+    const other = (await repo.listTransactions({ keyword: "スーパーみどり" }))[0] as LedgerRow;
+    // 選んだ後にほかの操作で組に入っていた場合は、保存するときに断る
     await expect(
-      linkOverlap(repo, { chargeIds: [first.charge.id], detailIds: [other], prefer: "detail" }),
+      repo.createLink(planLink([stale, other], { kind: "overlap", mainId: stale.id })),
     ).rejects.toThrow(/別の組/);
   });
 
-  it("金額が一致しない重なりも手動で結びつけられる", async () => {
+  it("金額が一致しない重なりも結びつけられる", async () => {
     const { repo } = await setup();
     const rows = await repo.listTransactions({ keyword: "ドラッグストアC", sort: "import-order" });
-    const charges = rows.filter((r) => r.fromAccount === "たろうのカード").map((r) => r.id);
-    const details = rows.filter((r) => r.fromAccount === "通販モールB").map((r) => r.id);
+    const charge = rows.find((r) => r.fromAccount === "たろうのカード") as LedgerRow;
+    const details = rows.filter((r) => r.fromAccount === "通販モールB");
     const before = await summary(repo, "2026-10");
-    await linkOverlap(repo, { chargeIds: charges, detailIds: details, prefer: "detail" });
-    expect((await summary(repo, "2026-10")).expense).toBe(before.expense - 2139 - 2650);
+    await repo.createLink(planLink([charge, ...details], { kind: "overlap", mainId: charge.id }));
+    expect((await summary(repo, "2026-10")).expense).toBe(before.expense - charge.amount);
   });
 
   it("一覧に組の情報が付き、外れた側は集計に数えない", async () => {
-    const { repo, ruleA } = await setup();
-    await confirmAll(repo, ruleA);
-    const rows = await repo.listTransactions({ sort: "import-order" });
-    const charge = rows.find((r) => r.date === "2026-10-13");
-    expect(charge?.link).toMatchObject({ kind: "overlap", role: "charge", counted: false });
-    expect(rows.find((r) => r.date === "2026-10-12")?.link).toMatchObject({ role: "detail", counted: true });
-    const excluded = rows.filter((r) => r.link?.counted === false).map((r) => r.date);
-    expect(excluded.sort()).toEqual(["2026-10-11", "2026-10-13", "2026-10-14", "2026-11-07", "2026-11-21"]);
-  });
-
-  it("ルールを削除しても組は残る", async () => {
-    const { repo, ruleA } = await setup();
-    await confirmAll(repo, ruleA);
-    await repo.deleteReconcileRule(ruleA.id);
-    const links = await repo.listLinks();
-    expect(links).toHaveLength(5);
-    expect(links.every((l) => l.ruleId === null)).toBe(true);
-  });
-
-  it("ルールの入力を検証する", async () => {
-    const { repo, ruleA } = await setup();
-    await expect(
-      repo.createReconcileRule({ ...ruleA, chargeAccountId: ruleA.detailAccountId }),
-    ).rejects.toThrow(/別の口座/);
-    await expect(repo.createReconcileRule({ ...ruleA, windowDays: -1 })).rejects.toThrow(/許容日数/);
+    const { repo, charge } = await setup();
+    await linkSuggested(repo, charge(481));
+    const rows = await repo.listTransactions({ linked: true, sort: "import-order" });
+    expect(rows).toHaveLength(4);
+    expect(rows.find((r) => r.amount === 481)?.link).toMatchObject({
+      kind: "overlap",
+      role: "charge",
+      counted: false,
+    });
+    expect(rows.filter((r) => r.link?.counted)).toHaveLength(3);
   });
 });

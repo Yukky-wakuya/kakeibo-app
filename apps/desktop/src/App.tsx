@@ -14,9 +14,7 @@ import { ChartsView } from "./views/ChartsView";
 import { DashboardView } from "./views/DashboardView";
 import { FormatsView } from "./views/FormatsView";
 import { ImportView } from "./views/ImportView";
-import { PairsView } from "./views/PairsView";
 import { ReportView } from "./views/ReportView";
-import { ReconcileView } from "./views/reconcile/ReconcileView";
 import { SummaryView } from "./views/SummaryView";
 import { SyncView } from "./views/SyncView";
 import { TransactionsView } from "./views/TransactionsView";
@@ -31,8 +29,6 @@ const PAGES = [
   { id: "import", label: "取り込み", view: ImportView },
   { id: "sync", label: "自動取得", view: SyncView },
   { id: "formats", label: "取込形式", view: FormatsView },
-  { id: "reconcile", label: "照合", view: ReconcileView },
-  { id: "pairs", label: "重複・振替", view: PairsView },
   { id: "ai", label: "AI 分類", view: AiView },
   { id: "report", label: "週間レポート", view: ReportView },
 ] as const;

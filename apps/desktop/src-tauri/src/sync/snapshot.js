@@ -21,6 +21,8 @@
   const challenge =
     asks.test(body) && (texts.some((e) => !isUser(e)) || (password && !user && /第2パスワード/.test(body)));
 
+  const questions = __PASSPHRASE__;
+
   for (const e of document.querySelectorAll("[data-oiko]")) delete e.dataset.oiko;
   const rules = {
     csvLink: /^(明細コピー用)?(Excel)?[(]?CSV[)]?(形式)?(で|を)?(ダウンロード|保存)?(する)?$/i,
@@ -44,6 +46,7 @@
     user,
     password,
     challenge,
+    passphrase: questions !== null,
     ...found,
   };
 })();

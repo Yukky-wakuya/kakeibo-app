@@ -161,7 +161,7 @@ function Editor(props: {
             />
           </label>
           <label>
-            登録する口座名（「口座」と照合・振替で使う名前）
+            登録する口座名（「口座」の画面や、重複・振替の候補探しで使う名前）
             <input
               value={def.account}
               onChange={(e) => setDef({ ...def, account: e.target.value })}

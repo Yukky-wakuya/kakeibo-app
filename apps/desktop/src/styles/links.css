@@ -1,0 +1,67 @@
+/* 取引一覧での結びつけ（照合・重複・振替）と振替ルール */
+
+.link-panel {
+  position: sticky;
+  bottom: -40px;
+  margin-top: 12px;
+  max-height: 55vh;
+  overflow: auto;
+  border-color: var(--accent);
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.12);
+}
+
+.link-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.link-row label {
+  white-space: nowrap;
+}
+
+.link-line {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+}
+
+.link-line .grow {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.link-panel button.selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+
+.ledger tr.picked td {
+  background: var(--accent-soft);
+}
+
+button.badge {
+  border: none;
+}
+
+.transfer-rules {
+  margin-bottom: 12px;
+  padding: 8px 12px;
+}
+
+.transfer-rules summary {
+  cursor: pointer;
+}
+
+/* 一覧の下の方で操作しても、結果が見えるようにする */
+.sticky-feedback {
+  position: sticky;
+  top: -20px;
+  z-index: 2;
+}

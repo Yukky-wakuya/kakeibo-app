@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { MappedCsvImporter, type MappingDefinition, PRESET_DEFINITIONS } from "@oiko/adapter-mapped-csv";
 import { ZaimCsvImporter } from "@oiko/adapter-zaim-csv";
-import { importFile, linkDuplicate, linkTransfer, suggestDuplicates, suggestTransfers } from "@oiko/core";
+import { importFile, type LedgerRow, planLink, suggestPartners } from "@oiko/core";
 import { describe, expect, it } from "vitest";
 import { importFixture, newRepo } from "./helpers";
 
@@ -20,17 +20,22 @@ describe("取込元をまたぐ重複（004 US1）", () => {
     const { repo } = await newRepo();
     await importFixture(repo);
     await importFile(importers, repo, "card.csv", read("mapped/rakuten-card.csv"));
-    const found = await suggestDuplicates(repo);
-    expect(
-      found.map((s) => [s.first.store, s.first.sourceKind, s.second.sourceKind, s.second.amount]),
-    ).toEqual([
-      ["スーパーみどり", "zaim-csv", "mapped:rakuten-card", 4020],
-      ["AI SERVICE利用国US", "zaim-csv", "mapped:rakuten-card", 3610],
-    ]);
+    const zaim = (
+      await repo.listTransactions({ from: "2026-11-01", to: "2026-11-02", sort: "import-order" })
+    ).filter((r) => r.sourceKind === "zaim-csv" && (r.amount === 4020 || r.amount === 3610));
+    expect(zaim).toHaveLength(2);
     const before = (await repo.monthlySummary("2026-11")).expense;
-    for (const s of found) await linkDuplicate(repo, { firstId: s.first.id, secondId: s.second.id });
+    for (const row of zaim) {
+      const [s] = (await suggestPartners(repo, row)).filter((x) => x.kind === "duplicate");
+      const partner = s?.partners[0] as LedgerRow;
+      expect([partner.sourceKind, partner.amount]).toEqual(["mapped:rakuten-card", row.amount]);
+      await repo.createLink(planLink([partner, row], { kind: "duplicate" }));
+    }
     expect((await repo.monthlySummary("2026-11")).expense).toBe(before - 4020 - 3610);
-    expect(await suggestDuplicates(repo)).toEqual([]);
+    const linked = await repo.listTransactions({ linked: true });
+    expect(linked).toHaveLength(4);
+    expect(await suggestPartners(repo, linked[0] as LedgerRow)).toEqual([]);
+    expect(await repo.countTransactions({ linkId: linked[0]?.link?.id as number })).toBe(2);
     // カード側を使うように切り替えても合計は同じ（同じ金額のため）、Zaim 側が集計外になる
     const link = (await repo.listLinks("duplicate"))[0];
     await repo.setLinkCountedRole(link?.id as number, "second");
@@ -48,15 +53,16 @@ describe("振替（004 US2・US3）", () => {
   it("別口座の同額の支出と収入を振替にすると、収入・支出の両方から外れる", async () => {
     const { repo } = await newRepo();
     await importFixture(repo);
-    const found = await suggestTransfers(repo);
-    expect(found.map((s) => [s.first.date, s.first.fromAccount, s.second.toAccount, s.first.amount])).toEqual(
-      [["2026-10-07", "たろうのカード", "モバイルSuica", 5000]],
-    );
-    const pair = found[0] as (typeof found)[number];
-    await repo.updateTransaction(pair.first.id, { includeInTotals: true });
-    await repo.updateTransaction(pair.second.id, { includeInTotals: true });
+    const out = (await repo.listTransactions({ from: "2026-10-07", to: "2026-10-07" })).find(
+      (r) => r.kind === "payment" && r.amount === 5000,
+    ) as LedgerRow;
+    const found = (await suggestPartners(repo, out)).filter((s) => s.kind === "transfer");
+    expect(found.map((s) => s.partners.map((p) => p.toAccount))).toEqual([["モバイルSuica"]]);
+    const inn = found[0]?.partners[0] as LedgerRow;
+    await repo.updateTransaction(out.id, { includeInTotals: true });
+    await repo.updateTransaction(inn.id, { includeInTotals: true });
     const counted = await repo.monthlySummary("2026-10");
-    await linkTransfer(repo, { outId: pair.first.id, inId: pair.second.id });
+    await repo.createLink(planLink([inn, out], { kind: "transfer" }));
     const after = await repo.monthlySummary("2026-10");
     expect(after.expense).toBe(counted.expense - 5000);
     expect(after.income).toBe(counted.income - 5000);
