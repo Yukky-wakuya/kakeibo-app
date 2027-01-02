@@ -40,7 +40,7 @@ platform/    Tauri の呼び出し（DB・資格情報・専用の窓）
 styles/      CSS。index.css の順に読み込む
 ```
 
-- 保存層は `imports` / `transactions` / `accounts` / `categories` / `categoryRules` / `links` / `settings` に分かれ、
+- 保存層は `imports` / `transactions` / `accounts` / `categories` / `categoryRules` / `links` / `exclusions` / `settings` に分かれ、
   `createLedgerRepository(db)` が 1 つにまとめる。ポート（`core/src/ports.ts`）も同じ区切りで、メソッドは対応する側に足す。
 - 画面からの操作は必ず `useAction` の `run` を通し、結果を `<Feedback>` に渡す（失敗を黙って捨てない・画面の更新を忘れない）。
 - 金額の文字の解釈は `parseYen`（空は `null`、不正は `NaN`）、日付の計算は `core/src/dates.ts` を使い、画面で書き直さない。
@@ -78,7 +78,7 @@ styles/      CSS。index.css の順に読み込む
   押してよいボタンは `src-tauri/src/sync/snapshot.js` の規則だけ。パスワードは Rust だけが読み、画面側へ渡さない。
   パスワードの送信は 1 回の実行で 1 度だけ（口座のロックを防ぐ）。楽天銀行の合言葉認証（015）だけは、利用者が登録した答えを
   画面が出たときに 1 度だけ送る（`sync/passphrase.rs`・`passphrase.js`。答えは画面側へ返さない）。ほかの追加の認証は自動で進めない。
-  スクリプトの確認は `node apps/desktop/e2e/sync-scripts.mjs`。サイトの変更で止まったときはまず snapshot.js を直す。
+  銀行の明細の期間は空の欄にだけ入れる（`period.js`、期間は `downloadPeriod`）。スクリプトの確認は `node apps/desktop/e2e/sync-scripts.mjs`。サイトの変更で止まったときはまず snapshot.js を直す。
 
 - **予算・並び（011）**: 予算は支出の大カテゴリの `categories.budget`（毎月同じ額）。使用状況は core の `budgetStatus`。
   左の一覧の並びは `settings` の `nav.order`。画面を足すときは `App.tsx` の `PAGES` に加えるだけでよい。ドラッグは
@@ -93,6 +93,9 @@ styles/      CSS。index.css の順に読み込む
   失敗しても API には切り替えない。`claude_code.rs` の環境変数の除去・`--restricted --setting-sources ""`・
   `auth status` の確認は、知らないうちに API の料金がかかるのを防ぐためのものなので外さない。
   実物での確認は `cargo test -- --ignored`（契約の枠を少し使う）。
+- **日付の修正・除外ルール（017）**: 日付は `updateTransaction` の `date` で直し、元の日付は `original_date` に残る。同一判定は
+  `raw_entries` で行うので重複しない。除外ルールは集計のたびに SQL（`exclusions.ts` の `EXCLUSION_RULE_ID`）で判定し、
+  お店の表記ゆれだけは取り込みのたびに `exclusion_rule_stores` へ展開しておく。
 
 ## 規約
 

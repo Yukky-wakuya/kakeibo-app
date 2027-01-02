@@ -231,7 +231,7 @@ function NewGroup({ rows, busy, run, onSelect }: Props) {
             </label>
           )}
           <Line row={r} />
-          <button type="button" className="link" onClick={() => onSelect(rows.filter((x) => x !== r))}>
+          <button type="button" className="link" onClick={() => onSelect(rows.filter((x) => x.id !== r.id))}>
             外す
           </button>
         </div>
@@ -270,7 +270,7 @@ function NewGroup({ rows, busy, run, onSelect }: Props) {
             onClick={() =>
               void run(async () => {
                 await repo.createTransferRule({ storePattern: single.store, accountId: null });
-                return `「${single.store}」を含む取引を、いつも振替にします（下の「振替ルール」で消せます）`;
+                return `「${single.store}」を含む取引を、いつも振替にします（上の「振替ルール」で消せます）`;
               }).then((ok) => ok && onSelect([]))
             }
           >
@@ -299,12 +299,36 @@ const suggestedMain = (row: LedgerRow, s: PartnerSuggestion) =>
 
 /** 取引一覧で選んだ取引を、照合・重複・振替として結びつける・解除する */
 export function LinkPanel(props: Props) {
-  const { rows, onSelect } = props;
-  const linked = rows.length === 1 && rows[0]?.link ? rows[0] : undefined;
+  const { rows, busy, run, onSelect } = props;
+  const { repo } = useServices();
+  const single = rows.length === 1 ? rows[0] : undefined;
+  const linked = single?.link ? single : undefined;
+  const kind = single?.kind;
   return (
     <aside className="link-panel card" aria-label="選んだ取引の結びつけ" data-testid="link-panel">
       <div className="toolbar">
         <h2 className="grow">{rows.length} 件を選択中</h2>
+        {single?.store && (kind === "payment" || kind === "income") && single.exclusionRuleId === null && (
+          <button
+            type="button"
+            disabled={busy}
+            title="お店に同じ文字を含む取引を、これから取り込むものも含めて集計から外します"
+            data-testid="exclude-store"
+            onClick={() =>
+              void run(async () => {
+                await repo.createExclusionRule({
+                  kind,
+                  categoryId: null,
+                  accountId: null,
+                  storePattern: single.store,
+                });
+                return `「${single.store}」を含む取引を、いつも集計から外します（上の「除外ルール」で消せます）`;
+              }).then((ok) => ok && onSelect([]))
+            }
+          >
+            このお店をいつも集計から外す
+          </button>
+        )}
         <button type="button" onClick={() => onSelect([])} data-testid="link-clear">
           選択をやめる
         </button>

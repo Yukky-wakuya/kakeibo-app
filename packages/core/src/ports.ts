@@ -7,11 +7,13 @@ import type {
   CategoryKind,
   CategoryRule,
   ClassifiableCategory,
+  ExclusionRule,
   ImportSummary,
   LedgerRow,
   Link,
   LinkKind,
   MonthlySummary,
+  NewExclusionRule,
   NewLink,
   NewTransferRule,
   NormalizedEntry,
@@ -159,6 +161,14 @@ export interface LinkRepository {
   applyTransferRules(): Promise<number>;
 }
 
+/** いつも集計から外す取引のルール */
+export interface ExclusionRepository {
+  listExclusionRules(): Promise<ExclusionRule[]>;
+  /** これから取り込む取引にも効く。条件が 1 つもなければ失敗する */
+  createExclusionRule(rule: NewExclusionRule): Promise<number>;
+  deleteExclusionRule(id: number): Promise<void>;
+}
+
 /** 秘密でない設定値 */
 export interface SettingsRepository {
   getSetting(key: string): Promise<string | null>;
@@ -173,6 +183,7 @@ export interface LedgerRepository
     CategoryRepository,
     ClassificationRepository,
     LinkRepository,
+    ExclusionRepository,
     SettingsRepository {
   migrate(): Promise<void>;
 }

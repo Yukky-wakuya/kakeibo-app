@@ -112,6 +112,8 @@ export interface LedgerRow {
   id: number;
   kind: TransactionKind;
   date: string;
+  /** 利用者が日付を直した取引の、取り込んだときの日付。直していなければ null */
+  originalDate: string | null;
   amount: number;
   fromAccount: string | null;
   toAccount: string | null;
@@ -129,11 +131,13 @@ export interface LedgerRow {
   sourceLabel: string;
   /** 属している組（重なり・重複・振替） */
   link: LinkRef | null;
+  /** この取引を集計から外している除外ルール */
+  exclusionRuleId: number | null;
 }
 
-/** 取引が実際に集計に入るか（本人の設定と、組で外れていないこと） */
-export const isCounted = (row: Pick<LedgerRow, "includeInTotals" | "link">) =>
-  row.includeInTotals && (row.link === null || row.link.counted);
+/** 取引が実際に集計に入るか（本人の設定・組・除外ルールのどれでも外れていないこと） */
+export const isCounted = (row: Pick<LedgerRow, "includeInTotals" | "link" | "exclusionRuleId">) =>
+  row.includeInTotals && row.exclusionRuleId === null && (row.link === null || row.link.counted);
 
 export interface TransactionFilter {
   from?: string;
@@ -173,6 +177,8 @@ export interface MonthlySummary extends PeriodSummary {
 export interface TransactionPatch {
   categoryId?: number | null;
   includeInTotals?: boolean;
+  /** YYYY-MM-DD。取り込んだときの日付は originalDate に残る */
+  date?: string;
   memo?: string;
 }
 
@@ -236,6 +242,24 @@ export interface TransferRule {
 }
 
 export type NewTransferRule = Omit<TransferRule, "id" | "applied">;
+
+// ---------- 除外ルール（017） ----------
+
+/** 当てはまる取引をいつも集計から外す。null・空の条件は問わない。条件はすべて満たす必要がある */
+export interface ExclusionRule {
+  id: number;
+  kind: ClassifiableKind | null;
+  /** 大カテゴリなら内訳も含む */
+  categoryId: number | null;
+  /** 支払元・入金先のどちらか */
+  accountId: number | null;
+  /** お店に含まれる文字 */
+  storePattern: string;
+  /** いま当てはまる取引の件数 */
+  applied: number;
+}
+
+export type NewExclusionRule = Omit<ExclusionRule, "id" | "applied">;
 
 // ---------- 分類ルール（009） ----------
 

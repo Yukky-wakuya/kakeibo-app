@@ -1,5 +1,6 @@
 import type { Category, CategoryRepository, CategoryUpdate, NewCategory } from "@oiko/core";
 import type { SqlDriver } from "./driver";
+import { assertNoExclusionRule } from "./exclusions";
 import { bool, count } from "./sql";
 
 export function categoryStore(db: SqlDriver): CategoryRepository {
@@ -114,6 +115,7 @@ export function categoryStore(db: SqlDriver): CategoryRepository {
         (r) => r.id,
       ),
     ];
+    await assertNoExclusionRule(db, "category_id", ids);
     const marks = ids.map(() => "?").join(",");
     const used = await count(
       db,

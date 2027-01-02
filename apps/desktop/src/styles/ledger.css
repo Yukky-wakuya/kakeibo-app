@@ -104,3 +104,28 @@ table.ledger {
   justify-content: center;
   margin-top: 12px;
 }
+
+.date-button {
+  padding: 2px 4px;
+  border-color: transparent;
+  background: none;
+  color: inherit;
+}
+
+.date-button:hover,
+.date-button:focus-visible {
+  border-color: var(--line);
+}
+
+.date-button .sub {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.date-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 150px;
+}

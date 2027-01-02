@@ -256,6 +256,44 @@ await page.fill('input[type="search"]', "カードサービス");
 await page.waitForSelector('[data-testid="link-badge"]:text-is("振替で集計外")');
 expect(true, "一覧で「振替で集計外」と表示される");
 
+// 日付の修正（017）: 取り込み直しても重複せず、日付も戻らない
+await page.fill('input[type="search"]', "電池 単3");
+await page.waitForFunction(
+  () => document.querySelector('[data-testid="tx-count"]')?.textContent?.trim() === "1 件",
+);
+await page.click('[data-testid="date-edit"]');
+await page.fill('[data-testid="date-input"]', "2026-11-03");
+await page.click('[data-testid="date-save"]');
+await page.waitForSelector('[data-testid="date-edit"]:has-text("2026-11-03")');
+await page.click('[data-page="import"]');
+await page.setInputFiles('[data-testid="import-input"]', overlapFixture);
+await page.waitForSelector('[data-testid="import-results"] li:has-text("overlap.csv"):has-text("新規 0 件")');
+await page.click('[data-page="transactions"]');
+await page.fill('input[type="search"]', "電池 単3");
+await page.waitForFunction(
+  () => document.querySelector('[data-testid="tx-count"]')?.textContent?.trim() === "1 件",
+);
+expect(
+  (await page.textContent('[data-testid="date-edit"]'))?.includes("2026-11-03 修正済み"),
+  "直した日付は、取り込み直しても戻らず重複しない",
+);
+await page.click('[data-testid="date-edit"]');
+await shot("9b-date");
+await page.click('[data-testid="date-reset"]');
+await page.waitForSelector('.notice:has-text("元の日付（2026-11-05）に戻しました")');
+
+// 除外ルール（017）
+await page.click('[data-testid="exclusion-rules"] summary');
+await page.selectOption('[data-testid="exclusion-kind"]', "payment");
+await page.fill('[data-testid="exclusion-store"]', "通販サイトA");
+await page.click('[data-testid="exclusion-add"]');
+await page.waitForSelector('[data-testid="excluded-badge"]');
+expect(true, "除外ルールに当てはまる取引に「ルールで集計外」と出る");
+await shot("9c-exclusion");
+await page.click('[data-testid="exclusion-rules"] li button');
+await page.waitForSelector('[data-testid="excluded-badge"]', { state: "detached" });
+expect(true, "ルールを消すと集計に戻る");
+
 // グラフ（006）
 await page.click('[data-page="charts"]');
 await page.waitForSelector('[data-testid="chart-trend"] svg path');

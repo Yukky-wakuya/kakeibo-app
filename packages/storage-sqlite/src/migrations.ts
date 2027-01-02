@@ -156,4 +156,20 @@ export const MIGRATIONS: readonly string[] = [
   `
   ALTER TABLE categories ADD COLUMN budget INTEGER;
   `,
+  // 017: 直した取引の元の日付（NULL = 直していない）と、いつも集計から外すルール
+  `
+  ALTER TABLE transactions ADD COLUMN original_date TEXT;
+  CREATE TABLE exclusion_rules (
+    id INTEGER PRIMARY KEY,
+    kind TEXT CHECK (kind IN ('payment', 'income')),
+    category_id INTEGER REFERENCES categories(id),
+    account_id INTEGER REFERENCES accounts(id),
+    store_pattern TEXT NOT NULL DEFAULT ''
+  );
+  CREATE TABLE exclusion_rule_stores (
+    rule_id INTEGER NOT NULL REFERENCES exclusion_rules(id),
+    store TEXT NOT NULL,
+    PRIMARY KEY (rule_id, store)
+  );
+  `,
 ];

@@ -3,6 +3,7 @@ import { accountStore } from "./accounts";
 import { categoryStore } from "./categories";
 import { categoryRuleStore } from "./categoryRules";
 import type { SqlDriver } from "./driver";
+import { exclusionStore } from "./exclusions";
 import { importStore } from "./imports";
 import { linkStore } from "./links";
 import { MIGRATIONS } from "./migrations";
@@ -29,6 +30,7 @@ export function createLedgerRepository(db: SqlDriver): LedgerRepository {
     ...categoryStore(db),
     ...categoryRuleStore(db),
     ...linkStore(db),
+    ...exclusionStore(db),
     ...settingStore(db),
   };
 }

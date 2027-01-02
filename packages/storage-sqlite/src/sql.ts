@@ -1,3 +1,4 @@
+import { storeKey } from "@oiko/core";
 import type { SqlDriver } from "./driver";
 
 /** 複数行 INSERT 1 文あたりの行数（plugin-sql はプール接続のため、1 文単位で原子的に書く） */
@@ -19,3 +20,6 @@ export async function count(db: SqlDriver, sql: string, params: Parameters<SqlDr
   const [row] = await db.select<{ n: number }>(sql, params);
   return row?.n ?? 0;
 }
+
+/** 銀行の明細の表記の違い（半角カナ、カナの長音を「-」で書くもの）を吸収して比べるためのキー */
+export const looseKey = (store: string) => storeKey(store).replace(/(?<=[ァ-ヴー])[-−‐]/g, "ー");

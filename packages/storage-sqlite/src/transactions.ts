@@ -1,6 +1,7 @@
 import {
   type AmountByKey,
   categoryKindOf,
+  isDate,
   type LedgerRow,
   type LinkKind,
   type MonthlySummary,
@@ -11,12 +12,14 @@ import {
   type TransactionRepository,
 } from "@oiko/core";
 import type { SqlDriver, SqlValue } from "./driver";
+import { EXCLUSION_RULE_ID } from "./exclusions";
 import { bool, count } from "./sql";
 
 interface TxRow {
   id: number;
   kind: LedgerRow["kind"];
   date: string;
+  original_date: string | null;
   amount: number;
   from_account: string | null;
   to_account: string | null;
@@ -33,15 +36,17 @@ interface TxRow {
   link_kind: LinkKind | null;
   link_role: string | null;
   link_counted_role: string | null;
+  exclusion_rule_id: number | null;
 }
 
 const TX_SELECT = `
-  SELECT t.id, t.kind, t.date, t.amount,
+  SELECT t.id, t.kind, t.date, t.original_date, t.amount,
          fa.name AS from_account, ta.name AS to_account,
          t.category_id, c.name AS category_name, pc.name AS parent_name,
          t.item, t.memo, t.store, t.include_in_totals,
          s.kind AS source_kind, s.label AS source_label,
-         l.id AS link_id, l.kind AS link_kind, lm.role AS link_role, l.counted_role AS link_counted_role
+         l.id AS link_id, l.kind AS link_kind, lm.role AS link_role, l.counted_role AS link_counted_role,
+         ${EXCLUSION_RULE_ID} AS exclusion_rule_id
   FROM transactions t
   JOIN raw_entries r ON r.id = t.raw_entry_id
   JOIN sources s ON s.id = r.source_id
@@ -52,8 +57,8 @@ const TX_SELECT = `
   LEFT JOIN link_members lm ON lm.transaction_id = t.id
   LEFT JOIN links l ON l.id = lm.link_id`;
 
-/** 組の中で集計に使わない側の取引を除く条件 */
-const NOT_SUPPRESSED = `NOT EXISTS (
+/** 組の中で集計に使わない側の取引と、除外ルールに当てはまる取引を除く条件 */
+const NOT_SUPPRESSED = `${EXCLUSION_RULE_ID} IS NULL AND NOT EXISTS (
   SELECT 1 FROM link_members sm JOIN links sl ON sl.id = sm.link_id
   WHERE sm.transaction_id = t.id AND sm.role <> sl.counted_role)`;
 
@@ -63,6 +68,7 @@ function toLedgerRow(r: TxRow): LedgerRow {
     id: r.id,
     kind: r.kind,
     date: r.date,
+    originalDate: r.original_date,
     amount: r.amount,
     fromAccount: r.from_account,
     toAccount: r.to_account,
@@ -85,6 +91,7 @@ function toLedgerRow(r: TxRow): LedgerRow {
             role: r.link_role as string,
             counted: r.link_role === r.link_counted_role,
           },
+    exclusionRuleId: r.exclusion_rule_id,
   };
 }
 
@@ -163,6 +170,12 @@ export function transactionStore(db: SqlDriver): TransactionRepository {
     if (patch.memo !== undefined) {
       sets.push("memo = ?");
       params.push(patch.memo);
+    }
+    if (patch.date !== undefined) {
+      if (!isDate(patch.date)) throw new Error(`日付「${patch.date}」を解釈できません`);
+      // 右辺は更新前の値。取り込んだときの日付に戻したら、直していないことにする
+      sets.push("original_date = NULLIF(COALESCE(original_date, date), ?)", "date = ?");
+      params.push(patch.date, patch.date);
     }
     if (sets.length === 0) return;
     await db.execute(`UPDATE transactions SET ${sets.join(", ")} WHERE id = ?`, [...params, id]);

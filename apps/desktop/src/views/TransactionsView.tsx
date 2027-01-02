@@ -2,6 +2,8 @@ import { type Category, isCounted, type LedgerRow, monthPeriod, type Transaction
 import { useMemo, useState } from "react";
 import { type CategoryStyle, categoryStyles } from "../categoryStyle";
 import { CategoryOptions, CategorySelect } from "../components/CategorySelect";
+import { DateCell } from "../components/DateCell";
+import { ExclusionRules } from "../components/ExclusionRules";
 import { Feedback } from "../components/Feedback";
 import { LinkPanel } from "../components/LinkPanel";
 import { TransferRules } from "../components/TransferRules";
@@ -52,7 +54,9 @@ function Row({
           data-testid="tx-pick"
         />
       </td>
-      <td className="date">{row.date}</td>
+      <td className="date">
+        <DateCell row={row} run={run} />
+      </td>
       <td>
         <span className={`kind ${row.kind}`}>{KIND_LABEL[row.kind]}</span>
       </td>
@@ -90,6 +94,15 @@ function Row({
             void run(() => repo.updateTransaction(row.id, { includeInTotals }));
           }}
         />
+        {row.exclusionRuleId !== null && (
+          <span
+            className="badge off"
+            title="除外ルールに当てはまるため、集計に入りません"
+            data-testid="excluded-badge"
+          >
+            ルールで集計外
+          </span>
+        )}
         {row.link && (
           <button
             type="button"
@@ -145,6 +158,8 @@ export function TransactionsView() {
   const categories = meta.data?.categories ?? [];
   const style = useMemo(() => categoryStyles(categories), [categories]);
   const total = rows.data?.total ?? 0;
+  // 選んだ後に日付などを直したら、直した後の内容で扱う
+  const current = selected.map((s) => rows.data?.items.find((r) => r.id === s.id) ?? s);
 
   return (
     <section>
@@ -213,9 +228,10 @@ export function TransactionsView() {
       </div>
       <p className="hint">
         左の欄で取引を選ぶと、照合（明細と請求の重なり）・重複・振替として結びつけられます。1
-        件だけ選ぶと相手の候補も探します。元の記録は変わりません。
+        件だけ選ぶと相手の候補も探します。日付は押すと直せます。元の記録は変わりません。
       </p>
       <TransferRules run={run} />
+      <ExclusionRules categories={categories} run={run} />
       <div className="sticky-feedback">
         <Feedback result={result} loadError={meta.error ?? rows.error} />
       </div>
@@ -269,7 +285,7 @@ export function TransactionsView() {
           </button>
         </div>
       )}
-      {selected.length > 0 && <LinkPanel rows={selected} busy={busy} run={run} onSelect={setSelected} />}
+      {selected.length > 0 && <LinkPanel rows={current} busy={busy} run={run} onSelect={setSelected} />}
     </section>
   );
 }
