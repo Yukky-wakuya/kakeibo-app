@@ -116,6 +116,11 @@ function buildWhere(f: TransactionFilter): { sql: string; params: SqlValue[] } {
     );
     params.push(like, like, like, like, like, like, like);
   }
+  if (f.linked) where.push("t.id IN (SELECT transaction_id FROM link_members)");
+  if (f.linkId !== undefined) {
+    where.push("t.id IN (SELECT transaction_id FROM link_members WHERE link_id = ?)");
+    params.push(f.linkId);
+  }
   return { sql: where.length ? ` WHERE ${where.join(" AND ")}` : "", params };
 }
 

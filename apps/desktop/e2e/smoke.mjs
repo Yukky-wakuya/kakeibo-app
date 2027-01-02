@@ -124,35 +124,61 @@ await page.waitForSelector(
 expect(true, "手で付け替えたお店が分類ルールとして固定される");
 await shot("5b-ai");
 
-// 照合（002）: 通販の明細とカードの請求を結びつける
+// 照合（002・015）: 一覧で請求を 1 件選ぶと明細の候補が出て、そのまま結びつけられる
 await page.click('[data-page="import"]');
 await page.setInputFiles('[data-testid="import-input"]', overlapFixture);
 await page.waitForSelector('[data-testid="import-results"] li:has-text("overlap.csv")');
-await page.click('[data-page="reconcile"]');
-await page.click('[data-testid="rule-new"]');
-const pattern = await page.inputValue('[data-testid="rule-pattern"]');
-expect(pattern === "通販サイトA", `通販らしい口座からルールの入力が補われる（${pattern}）`);
-await page.click('[data-testid="rule-save"]');
-await page.click('[data-testid="search"]');
-await page.waitForSelector('[data-testid="suggestion"]');
-const suggestions = await page.locator('[data-testid="suggestion"]').count();
-expect(suggestions === 6, `候補が 6 組（${suggestions}）`);
 expect(
-  (await page.textContent('[data-testid="confirm"]'))?.includes("5 組"),
-  "要確認の 1 組を除いた 5 組が選ばれている",
+  (await page.locator('[data-page="reconcile"], [data-page="pairs"]').count()) === 0,
+  "照合と重複・振替のタブがない",
 );
-await shot("6-reconcile");
-await page.click('[data-testid="confirm"]');
-await page.waitForSelector('.notice:has-text("5 組を結びつけました")');
-await page.click('[data-testid="tab-links"]');
-await page.waitForSelector('[data-testid="link-list"] .match');
-expect((await page.locator('[data-testid="link-list"] .match').count()) === 5, "結びつけた組が 5 組");
 await page.click('[data-page="transactions"]');
 await page.fill('input[type="search"]', "通販サイトA");
-await page.waitForSelector('[data-testid="link-badge"]');
-const off = await page.locator('[data-testid="link-badge"]:text-is("照合で集計外")').count();
-expect(off === 5, `請求 5 件が「照合で集計外」（${off}）`);
+const charge481 = page.locator(
+  'table.ledger tbody tr:has([aria-label^="2026-10-13 通販サイトA"]):has(td.amount:text-is("¥481"))',
+);
+await charge481.locator('[data-testid="tx-pick"]').check();
+await page.waitForSelector('[data-testid="partner-overlap"]');
+const partners = await page.textContent('[data-testid="partners"]');
+expect(
+  partners?.includes("¥544") && partners.includes("607"),
+  "請求 481 円の候補に明細 544・544・-607 が出る",
+);
+await shot("6-partners");
+await page
+  .locator('.link-row:has-text("607"):has([data-testid="partner-overlap"])')
+  .locator("button")
+  .click();
+await page.waitForSelector('.notice:has-text("照合として結びつけました")');
+await page.click('[data-testid="link-badge"]:text-is("照合で集計外")');
+await page.waitForSelector('[data-testid="link-group"] .link-row >> nth=3');
+expect(true, "「照合で集計外」を押すと、組の 4 件が出る");
 await shot("7-linked");
+await page.click('[data-testid="link-delete"]');
+await page.waitForSelector('.notice:has-text("解除しました")');
+await page.waitForSelector('[data-testid="link-badge"]', { state: "detached" });
+expect(true, "解除すると印が消える");
+// 絞り込みを変えながら手で選んで結びつける
+await charge481.locator('[data-testid="tx-pick"]').check();
+await page.fill('input[type="search"]', "ドラッグストアC");
+await page.waitForFunction(() => !document.querySelector("table.ledger")?.textContent?.includes("¥481"));
+await page
+  .locator('table.ledger tbody tr:has(.account:has-text("通販モールB")) [data-testid="tx-pick"]')
+  .first()
+  .check();
+await page.waitForSelector('[data-testid="link-panel"] h2:text-is("2 件を選択中")');
+await page.click('[data-testid="link-kind-overlap"]');
+await page.waitForSelector('[data-testid="link-panel"] .badge.warn:has-text("差額")');
+await shot("7b-manual-link");
+await page.click('[data-testid="link-create"]');
+await page.waitForSelector('.notice:has-text("2 件を照合にしました")');
+expect(true, "検索を変えても選択が残り、金額の違う取引も差額を見て結びつけられる");
+await page.fill('input[type="search"]', "");
+await page.check('[data-testid="filter-linked"]');
+await page.waitForFunction(
+  () => document.querySelector('[data-testid="tx-count"]')?.textContent?.trim() === "2 件",
+);
+expect(true, "結びつけた取引だけに絞り込める");
 
 // 取込形式（003）: 同梱の楽天カードで取り込み、カテゴリが補われる
 await page.click('[data-page="import"]');
@@ -207,14 +233,16 @@ await page.waitForFunction(
 );
 expect(true, "未分類の取引に手でカテゴリを付けられる");
 
-// 重複・振替（004）
-await page.click('[data-page="pairs"]');
-await page.click('[data-testid="transfer-search"]');
-await page.waitForSelector('[data-testid="transfer-suggestion"]');
-const transferText = await page.textContent('[data-testid="transfer-suggestion"] >> nth=0');
-expect(transferText?.includes("¥5,000"), "Suica へのチャージ 5,000 円が振替の候補になる");
-await page.click('[data-testid="transfer-confirm"]');
-await page.waitForSelector('.notice:has-text("組を結びつけました")');
+// 振替（004・015）: 候補から結びつける。相手の記録がない引き落としはルールで振替にする
+await page.click('[data-page="ai"]');
+await page.click('[data-page="transactions"]');
+await page.fill('input[type="search"]', "Suica");
+await page.waitForSelector('table.ledger tbody tr:has-text("¥5,000")');
+await page.locator('table.ledger tbody tr:has-text("¥5,000") [data-testid="tx-pick"]').first().check();
+await page.click('[data-testid="partner-transfer"]');
+await page.waitForSelector('.notice:has-text("振替として結びつけました")');
+expect(true, "Suica へのチャージ 5,000 円を候補から振替にできる");
+await page.click('[data-testid="transfer-rules"] summary');
 await page.fill('[data-testid="transfer-pattern"]', "カードサービス");
 await page.click('[data-testid="transfer-rule-add"]');
 await page.waitForSelector('[data-testid="transfer-rules"] li:has-text("カードサービス")');
@@ -223,8 +251,7 @@ expect(
   /該当 [2-9]/.test(ruleText ?? ""),
   `振替ルールが Zaim と銀行 CSV の引き落としに適用される（${ruleText?.trim()}）`,
 );
-await shot("9-pairs");
-await page.click('[data-page="transactions"]');
+await shot("9-transfer-rules");
 await page.fill('input[type="search"]', "カードサービス");
 await page.waitForSelector('[data-testid="link-badge"]:text-is("振替で集計外")');
 expect(true, "一覧で「振替で集計外」と表示される");
@@ -348,6 +375,11 @@ expect(
   (await page.locator('[data-testid="sync-rakuten-card"] button:has-text("画面を開いて取得")').count()) === 1,
   "自動取得の画面に楽天銀行・楽天カードが出る",
 );
+await page.click('[data-testid="passphrase"] summary');
+expect(
+  (await page.getAttribute('[aria-label="合言葉 1"]', "type")) === "text",
+  "合言葉の登録欄が、日本語入力を使える種類になっている",
+);
 await shot("16-sync");
 
 // 月の予算（011）: 今月の支出より小さい予算を決めると、ダッシュボードに超過が出る
@@ -364,7 +396,10 @@ const budgetCell = page.locator(
 );
 await budgetCell.fill("1,000");
 await budgetCell.press("Enter");
-await page.waitForSelector('[data-testid="budget-total"]:has-text("¥1,000")');
+await page.waitForSelector('[data-testid="budget-total"]:text-is("予算：1,000円")');
+expect(true, "支出のカテゴリの見出しが「予算：1,000円」になる");
+await page.waitForSelector('[data-testid="income-total"]:text-is("収入：0円")');
+expect(true, "収入のカテゴリの見出しに今月の収入が出る");
 await shot("17-budget");
 await page.click('[data-page="dashboard"]');
 await page.waitForSelector('[data-testid="budget-list"] li:has-text("超過")');

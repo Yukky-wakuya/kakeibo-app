@@ -7,8 +7,118 @@ import { errorMessage } from "../format";
 import { useRevision } from "../hooks/revision";
 import { useAction } from "../hooks/useAction";
 import { useData } from "../hooks/useData";
-import { deleteSecret, hasSecret, setSecret } from "../platform/secrets";
+import { deleteSecret, hasSecret, passphraseQuestions, savePassphrase, setSecret } from "../platform/secrets";
 import { useServices } from "../services";
+
+const EMPTY_ANSWER = { question: "", answer: "" };
+
+/** 楽天銀行の合言葉認証の登録。答えは画面に読み出せないため、足すか置き換えるかだけができる */
+function PassphraseForm({ run }: { run: (task: () => Promise<unknown>) => Promise<boolean> }) {
+  const { repo } = useServices();
+  const { revision } = useRevision();
+  const questions = useData(passphraseQuestions, [revision]);
+  const [branch, setBranch] = useState("");
+  const [account, setAccount] = useState("");
+  const [answers, setAnswers] = useState([EMPTY_ANSWER]);
+  const saved = questions.data ?? null;
+  const keep = saved ? "登録済み（変えるときだけ入力）" : undefined;
+  const edit = (index: number, patch: Partial<typeof EMPTY_ANSWER>) =>
+    setAnswers(answers.map((a, i) => (i === index ? { ...a, ...patch } : a)));
+  return (
+    <details className="passphrase" data-testid="passphrase">
+      <summary>合言葉認証（{saved ? `質問 ${saved.length} 件を登録済み` : "未登録"}）</summary>
+      <p className="hint">
+        ログインの途中で合言葉を聞かれたときだけ、登録した答えを自動で入れます。聞かれなければ何もしません。送るのは
+        1 回の取得で 1
+        度だけで、登録のない質問なら止まって質問の文を表示します。質問は、楽天銀行の画面の文のとおりに入力してください。
+      </p>
+      <Feedback loadError={questions.error} />
+      {saved && <p>登録済みの質問: {saved.join("、")}</p>}
+      <form
+        className="stack"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void run(async () => {
+            const filled = answers.filter((a) => a.question.trim() || a.answer.trim());
+            await savePassphrase(
+              branch.trim(),
+              account.trim(),
+              filled.map((a) => [a.question.trim(), a.answer.trim()]),
+            );
+            await repo.setSetting(syncKey.blocked("rakuten-bank"), "");
+            return "合言葉を Windows の資格情報マネージャーに保存しました";
+          }).then((ok) => {
+            if (!ok) return;
+            setBranch("");
+            setAccount("");
+            setAnswers([EMPTY_ANSWER]);
+          });
+        }}
+      >
+        <label>
+          支店番号（半角数字 3 桁）
+          <input
+            inputMode="numeric"
+            autoComplete="off"
+            placeholder={keep}
+            value={branch}
+            onChange={(e) => setBranch(e.target.value)}
+          />
+        </label>
+        <label>
+          口座番号（半角数字 7 桁）
+          <input
+            type="password"
+            inputMode="numeric"
+            autoComplete="off"
+            placeholder={keep}
+            value={account}
+            onChange={(e) => setAccount(e.target.value)}
+          />
+        </label>
+        {answers.map((a, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: 並べ替えも途中の削除もしない
+          <div key={i} className="setting">
+            <input
+              aria-label={`質問 ${i + 1}`}
+              autoComplete="off"
+              placeholder="質問（画面の文のとおり）"
+              value={a.question}
+              onChange={(e) => edit(i, { question: e.target.value })}
+            />
+            {/* type="password" にすると日本語入力（IME）が切れ、ひらがなを打てない */}
+            <input
+              type="text"
+              aria-label={`合言葉 ${i + 1}`}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="合言葉（全角ひらがな）"
+              value={a.answer}
+              onChange={(e) => edit(i, { answer: e.target.value })}
+            />
+          </div>
+        ))}
+        <div className="toolbar">
+          <button type="button" onClick={() => setAnswers([...answers, EMPTY_ANSWER])}>
+            質問を増やす
+          </button>
+          <button type="submit" className="primary">
+            保存
+          </button>
+          {saved && (
+            <button
+              type="button"
+              className="danger"
+              onClick={() => void run(() => deleteSecret("rakuten-bank-passphrase"))}
+            >
+              すべて削除
+            </button>
+          )}
+        </div>
+      </form>
+    </details>
+  );
+}
 
 function SiteCard({ site }: { site: Site }) {
   const { repo } = useServices();
@@ -70,6 +180,7 @@ function SiteCard({ site }: { site: Site }) {
           </button>
         )}
       </form>
+      {site.id === "rakuten-bank" && <PassphraseForm run={act} />}
       <label className="setting">
         <input
           type="checkbox"
@@ -112,12 +223,11 @@ export function SyncView() {
       <h1>自動取得</h1>
       <p className="hint">
         楽天のサイトを Oiko の中の専用の窓で開き、CSV をダウンロードして取り込みます。Oiko
-        を起動したとき、その日まだ取得していなければ自動で始まります。ワンタイムキーや合言葉などの追加の認証は自動では行いません。
-        止まったときは「画面を開いて取得」を押し、画面で認証してください。続きは自動で進みます。
+        を起動したとき、その日まだ取得していなければ自動で始まります。楽天銀行の合言葉は、登録しておけば自動で答えます。ワンタイムキーなどのほかの追加の認証は自動では行いません。止まったときは「画面を開いて取得」を押し、画面で認証してください。続きは自動で進みます。
       </p>
       <p className="hint">
         ログイン情報は、この PC の Windows の資格情報マネージャーにだけ保存します。AI
-        には送りません。自動で押すのは「ログイン」「明細」「CSV
+        には送りません。自動で押すのは「ログイン」「認証する」「明細」「CSV
         ダウンロード」だけです。暗証番号など、振込に使う情報は入力しないでください。
       </p>
       {SITES.map((s) => (

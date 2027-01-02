@@ -9,6 +9,8 @@ export interface Snapshot {
   password: boolean;
   /** ワンタイムキー・合言葉などの追加の認証を求められている */
   challenge: boolean;
+  /** 合言葉認証の画面（質問と答えの欄を見分けられたもの） */
+  passphrase: boolean;
   /** 押してよいもの（種類ごとに最初の 1 つの番号） */
   loginLink: number | null;
   statementLink: number | null;
@@ -18,6 +20,7 @@ export interface Snapshot {
 export type Action =
   | { type: "wait" }
   | { type: "login" }
+  | { type: "passphrase" }
   | { type: "click"; index: number }
   | { type: "goto"; url: string }
   | { type: "needUser"; reason: string; loginFailed?: boolean }
@@ -30,13 +33,16 @@ const IDLE_TIMEOUT = 30_000;
 
 /**
  * 次に何をするかを決める。ログインの送信は 1 回の実行で 1 度だけ（間違ったパスワードを繰り返すと
- * 口座がロックされるため）。追加の認証は自動では突破せず、利用者に任せる。
+ * 口座がロックされるため）。合言葉認証は出たときだけ、登録された答えを 1 度だけ送る。
+ * ほかの追加の認証は自動では突破せず、利用者に任せる。
  */
 export class Pilot {
   private lastAction = Number.NEGATIVE_INFINITY;
   private lastProgress: number | null = null;
   private userSentAt: number | null = null;
   private passwordSentAt: number | null = null;
+  private passphraseSentAt: number | null = null;
+  private passphraseProblem: string | null = null;
   private loginLinkUsed = false;
   private statementUsed = false;
   private csvAt: number | null = null;
@@ -48,7 +54,13 @@ export class Pilot {
   constructor(
     private readonly site: Site,
     private readonly hasCredentials: boolean,
+    private readonly hasPassphrase = false,
   ) {}
+
+  /** 合言葉を送れなかった（登録のない質問など）。この画面の続きは利用者に任せる */
+  passphraseFailed(reason: string) {
+    this.passphraseProblem = reason;
+  }
 
   /** CSV を 1 つ受け取った */
   downloaded(now: number) {
@@ -71,6 +83,7 @@ export class Pilot {
     };
 
     if (s?.ready) {
+      if (s.passphrase) return this.passphrase(now, act);
       if (s.challenge) {
         this.lastProgress = now;
         return { type: "needUser", reason: "追加の認証が必要です。画面で認証を済ませてください" };
@@ -101,6 +114,27 @@ export class Pilot {
     }
     if (now - this.lastProgress < IDLE_TIMEOUT) return { type: "wait" };
     return this.stuck("自動で進めませんでした。画面を操作して CSV をダウンロードしてください");
+  }
+
+  private passphrase(now: number, act: (a: Action) => Action): Action {
+    if (!this.hasPassphrase || this.passphraseProblem) {
+      this.lastProgress = now;
+      const why = this.passphraseProblem ?? "合言葉が登録されていません";
+      return {
+        type: "needUser",
+        reason: `${why}。「自動取得」で登録するか、画面で合言葉を入力してください`,
+      };
+    }
+    if (this.passphraseSentAt === null) {
+      this.passphraseSentAt = now;
+      return act({ type: "passphrase" });
+    }
+    if (now - this.passphraseSentAt < LOGIN_TIMEOUT) return { type: "wait" };
+    return {
+      type: "needUser",
+      loginFailed: true,
+      reason: "合言葉の認証が終わりませんでした。登録した内容を確かめるか、画面で認証してください",
+    };
   }
 
   private login(s: Snapshot, now: number, act: (a: Action) => Action): Action {

@@ -10,6 +10,13 @@ export { addDays, dayNumber, isDate, monthPeriod, previousWeek, toDate, weekOf }
 export { assignOccurrences, computeContentKey } from "./identity";
 export { importFile, UnsupportedFormatError } from "./importService";
 export {
+  type LinkChoice,
+  likelyCharge,
+  type PartnerSuggestion,
+  planLink,
+  suggestPartners,
+} from "./linkService";
+export {
   addManualTransaction,
   MANUAL_SOURCE_KIND,
   MANUAL_SOURCE_LABEL,
@@ -25,22 +32,8 @@ export {
   type PairItem,
   storeDistance,
 } from "./pairing";
-export {
-  linkDuplicate,
-  linkTransfer,
-  type PairSuggestion,
-  suggestDuplicates,
-  suggestTransfers,
-} from "./pairingService";
 export type * from "./ports";
 export { findOverlapCandidates, type MatchItem, type OverlapCandidate } from "./reconcile";
-export {
-  linkOverlap,
-  type OverlapPool,
-  type OverlapSuggestion,
-  overlapPool,
-  suggestOverlaps,
-} from "./reconcileService";
 export {
   dueWeek,
   weeklyFacts,

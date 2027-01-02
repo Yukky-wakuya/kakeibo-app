@@ -3,6 +3,8 @@ import { useMemo, useState } from "react";
 import { type CategoryStyle, categoryStyles } from "../categoryStyle";
 import { CategoryOptions, CategorySelect } from "../components/CategorySelect";
 import { Feedback } from "../components/Feedback";
+import { LinkPanel } from "../components/LinkPanel";
+import { TransferRules } from "../components/TransferRules";
 import { KIND_LABEL, LINK_LABEL, monthLabel, yen } from "../format";
 import { useRevision } from "../hooks/revision";
 import { type Run, useAction } from "../hooks/useAction";
@@ -16,11 +18,17 @@ function Row({
   categories,
   style,
   run,
+  picked,
+  onPick,
+  onOpenLink,
 }: {
   row: LedgerRow;
   categories: Category[];
   style: (categoryId: number | null) => CategoryStyle;
   run: Run;
+  picked: boolean;
+  onPick: (checked: boolean) => void;
+  onOpenLink: () => void;
 }) {
   const { repo } = useServices();
   const assign = (id: number | null) =>
@@ -34,7 +42,16 @@ function Row({
       : (row.fromAccount ?? row.toAccount ?? "");
   const sign = row.kind === "income" ? "plus" : row.kind === "payment" ? "minus" : "neutral";
   return (
-    <tr className={isCounted(row) ? "" : "excluded"}>
+    <tr className={`${isCounted(row) ? "" : "excluded"} ${picked ? "picked" : ""}`}>
+      <td className="center">
+        <input
+          type="checkbox"
+          checked={picked}
+          aria-label={`${row.date} ${row.store || row.item} を結びつけに選ぶ`}
+          onChange={(e) => onPick(e.target.checked)}
+          data-testid="tx-pick"
+        />
+      </td>
       <td className="date">{row.date}</td>
       <td>
         <span className={`kind ${row.kind}`}>{KIND_LABEL[row.kind]}</span>
@@ -74,13 +91,15 @@ function Row({
           }}
         />
         {row.link && (
-          <span
+          <button
+            type="button"
             className={row.link.counted ? "badge" : "badge off"}
-            title={`${LINK_LABEL[row.link.kind]}の組で集計に${row.link.counted ? "使う" : "使わない"}側（${row.sourceLabel}）`}
+            onClick={onOpenLink}
+            title={`${LINK_LABEL[row.link.kind]}の組で集計に${row.link.counted ? "使う" : "使わない"}側（${row.sourceLabel}）。押すと組を表示`}
             data-testid="link-badge"
           >
             {row.link.counted ? LINK_LABEL[row.link.kind] : `${LINK_LABEL[row.link.kind]}で集計外`}
-          </span>
+          </button>
         )}
       </td>
     </tr>
@@ -90,19 +109,23 @@ function Row({
 export function TransactionsView() {
   const { repo } = useServices();
   const { revision } = useRevision();
-  const { result, run } = useAction();
+  const { busy, result, run } = useAction();
   const [month, setMonth] = useState<string>("");
   const [categoryId, setCategoryId] = useState<number | "none" | null>(null);
   const [keyword, setKeyword] = useState("");
+  const [linked, setLinked] = useState(false);
   const [page, setPage] = useState(0);
+  /** 結びつけに選んだ取引。絞り込みやページを変えても残す */
+  const [selected, setSelected] = useState<LedgerRow[]>([]);
 
   const filter = useMemo<TransactionFilter>(() => {
     const f: TransactionFilter = {};
     if (month) Object.assign(f, monthPeriod(month));
     if (categoryId !== null) f.categoryId = categoryId;
     if (keyword.trim()) f.keyword = keyword.trim();
+    if (linked) f.linked = true;
     return f;
-  }, [month, categoryId, keyword]);
+  }, [month, categoryId, keyword, linked]);
 
   const meta = useData(
     async () => ({
@@ -172,14 +195,33 @@ export function TransactionsView() {
             setPage(0);
           }}
         />
+        <label>
+          <input
+            type="checkbox"
+            checked={linked}
+            onChange={(e) => {
+              setLinked(e.target.checked);
+              setPage(0);
+            }}
+            data-testid="filter-linked"
+          />
+          結びつけた取引だけ
+        </label>
         <span className="count" data-testid="tx-count">
           {total} 件
         </span>
       </div>
-      <Feedback result={result} loadError={meta.error ?? rows.error} />
+      <p className="hint">
+        左の欄で取引を選ぶと、照合（明細と請求の重なり）・重複・振替として結びつけられます。1
+        件だけ選ぶと相手の候補も探します。元の記録は変わりません。
+      </p>
+      <TransferRules run={run} />
+      <div className="sticky-feedback">
+        <Feedback result={result} loadError={meta.error ?? rows.error} />
+      </div>
       {total === 0 && rows.data ? (
         <p className="empty">
-          {filter.from || filter.categoryId !== undefined || filter.keyword
+          {filter.from || filter.categoryId !== undefined || filter.keyword || filter.linked
             ? "条件に合う取引がありません。"
             : "取引がありません。「取り込み」から CSV を読み込んでください。"}
         </p>
@@ -187,6 +229,7 @@ export function TransactionsView() {
         <table className="ledger">
           <thead>
             <tr>
+              <th>選択</th>
               <th>日付</th>
               <th>種類</th>
               <th>カテゴリ</th>
@@ -199,7 +242,16 @@ export function TransactionsView() {
           </thead>
           <tbody>
             {rows.data?.items.map((r) => (
-              <Row key={r.id} row={r} categories={categories} style={style} run={run} />
+              <Row
+                key={r.id}
+                row={r}
+                categories={categories}
+                style={style}
+                run={run}
+                picked={selected.some((x) => x.id === r.id)}
+                onPick={(on) => setSelected(on ? [...selected, r] : selected.filter((x) => x.id !== r.id))}
+                onOpenLink={() => setSelected([r])}
+              />
             ))}
           </tbody>
         </table>
@@ -217,6 +269,7 @@ export function TransactionsView() {
           </button>
         </div>
       )}
+      {selected.length > 0 && <LinkPanel rows={selected} busy={busy} run={run} onSelect={setSelected} />}
     </section>
   );
 }

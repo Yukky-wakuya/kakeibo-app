@@ -11,6 +11,8 @@ export const syncWindow = {
   click: (id: SiteId, index: number) => invoke<void>("sync_click", { id, index }),
   goto: (id: SiteId, url: string) => invoke<void>("sync_goto", { id, url }),
   login: (id: SiteId) => invoke<void>("sync_login", { id }),
+  /** 合言葉認証に答えて送る。答えられなければ理由が返る（答えは Rust だけが読む） */
+  passphrase: (id: SiteId) => invoke<string | null>("sync_passphrase", { id }),
   close: (id: SiteId) => invoke<void>("sync_close", { id }),
 };
 

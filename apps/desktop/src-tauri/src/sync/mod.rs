@@ -2,6 +2,8 @@
 //! 「次に何をするか」は TypeScript（packages/adapter-rakuten-web）が決める。ここでは、
 //! 開けるサイト・押せるもの・ログイン情報を入れる相手を固定し、パスワードを画面側へ渡さない。
 
+pub mod passphrase;
+
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::{Mutex, mpsc};
@@ -148,11 +150,16 @@ fn eval(w: &WebviewWindow, js: String) -> Result<String, String> {
     rx.recv_timeout(Duration::from_secs(10)).map_err(|_| "timeout".into())
 }
 
+fn snapshot_script() -> String {
+    let passphrase = include_str!("passphrase.js").replace("__ARGS__", "null");
+    include_str!("snapshot.js").replace("__PASSPHRASE__", &passphrase)
+}
+
 /// ページの状態（JSON）。読み込み中などで読めなければ "null"
 #[tauri::command(async)]
 pub fn sync_snapshot(app: AppHandle, id: String) -> Result<String, String> {
     let w = window(&app, &id)?;
-    Ok(eval(&w, include_str!("snapshot.js").into()).unwrap_or_else(|_| "null".into()))
+    Ok(eval(&w, snapshot_script()).unwrap_or_else(|_| "null".into()))
 }
 
 #[tauri::command(async)]

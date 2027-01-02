@@ -9,6 +9,7 @@ const page = (p: Partial<Snapshot>): Snapshot => ({
   user: false,
   password: false,
   challenge: false,
+  passphrase: false,
   loginLink: null,
   statementLink: null,
   csvLink: null,
@@ -60,6 +61,35 @@ describe("Pilot", () => {
   it("追加の認証は利用者に任せ、済んだら続ける", () => {
     const p = new Pilot(bank, true);
     expect(p.next(page({ challenge: true, csvLink: 3 }), 0).type).toBe("needUser");
+    expect(p.next(page({ statementLink: 3 }), 120_000)).toEqual({ type: "click", index: 3 });
+  });
+
+  // 口座番号などの欄はログインの欄と見分けにくいため、user・challenge が立っていても合言葉を先に扱う
+  const ask = page({ passphrase: true, challenge: true, user: true });
+
+  it("合言葉認証が出たら登録した答えを送って続ける。出なければそのまま進む", () => {
+    const p = new Pilot(bank, true, true);
+    expect(p.next(page({ user: true, password: true }), 0)).toEqual({ type: "login" });
+    expect(p.next(ask, 4000)).toEqual({ type: "passphrase" });
+    expect(p.next(ask, 8000)).toEqual({ type: "wait" });
+    expect(p.next(page({ statementLink: 3 }), 9000)).toEqual({ type: "click", index: 3 });
+  });
+
+  it("合言葉は 1 度しか送らない", () => {
+    const p = new Pilot(bank, true, true);
+    expect(p.next(ask, 0)).toEqual({ type: "passphrase" });
+    for (let t = 1000; t < 600_000; t += 1000) expect(p.next(ask, t).type).not.toBe("passphrase");
+    expect(p.next(ask, 600_000)).toMatchObject({ type: "needUser", loginFailed: true });
+  });
+
+  it("合言葉の登録がない・質問が未登録なら利用者に任せ、済んだら続ける", () => {
+    expect(new Pilot(bank, true).next(ask, 0)).toMatchObject({ type: "needUser" });
+    const p = new Pilot(bank, true, true);
+    p.next(ask, 0);
+    p.passphraseFailed("質問「X」が登録されていません");
+    const action = p.next(ask, 4000);
+    expect(action).toMatchObject({ type: "needUser", reason: expect.stringContaining("質問「X」") });
+    expect(action).not.toHaveProperty("loginFailed");
     expect(p.next(page({ statementLink: 3 }), 120_000)).toEqual({ type: "click", index: 3 });
   });
 

@@ -64,7 +64,11 @@ class SyncProblem extends Error {
 }
 
 async function drive(repo: LedgerRepository, site: Site, manual: boolean): Promise<number> {
-  const pilot = new Pilot(site, await hasSecret(site.id));
+  const pilot = new Pilot(
+    site,
+    await hasSecret(site.id),
+    site.id === "rakuten-bank" && (await hasSecret("rakuten-bank-passphrase")),
+  );
   const files: { name: string; bytes: Uint8Array }[] = [];
   const unlisten = await onDownload(site.id, (name, bytes) => files.push({ name, bytes }));
   const began = Date.now();
@@ -96,6 +100,10 @@ async function drive(repo: LedgerRepository, site: Site, manual: boolean): Promi
         say(action.reason);
       } else if (action.type !== "wait") say("自動で操作しています…");
       if (action.type === "login") await syncWindow.login(site.id);
+      if (action.type === "passphrase") {
+        const reason = await syncWindow.passphrase(site.id);
+        if (reason) pilot.passphraseFailed(reason);
+      }
       if (action.type === "click") await syncWindow.click(site.id, action.index);
       if (action.type === "goto") await syncWindow.goto(site.id, action.url);
       if (Date.now() - began > (manual ? MANUAL_LIMIT : AUTO_LIMIT)) {
